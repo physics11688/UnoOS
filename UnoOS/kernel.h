@@ -1,0 +1,69 @@
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+#include "utf8.h"
+
+namespace uno {
+// Select the larger profile in this header (or compile with -DUNOOS_ROOMY=1).
+#ifndef UNOOS_ROOMY
+#define UNOOS_ROOMY 0
+#endif
+constexpr int Nodes=24, FileBytes=1024, BankBytes=4096, BlockBytes=1024,
+              UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, Tasks=8, LineBytes=192;
+static_assert(FileBytes<=65535 && BankBytes<=65535 && UndoBytes<=65535,"16-bit buffer indexes");
+struct HAL {
+  virtual uint32_t now()=0;
+  virtual void output(const char*)=0;
+  virtual void mode(int pin,int mode)=0; // 0 input, 1 output, 2 pullup
+  virtual int digital(int pin)=0;
+  virtual void digital(int pin,int val)=0;
+  virtual int analog(int pin)=0;
+  virtual void pwm(int pin,int val)=0;
+  virtual void reboot()=0;
+  virtual int storeSize()=0;
+  virtual uint8_t loadByte(int)=0;
+  virtual bool eraseBlock(int)=0;
+  virtual bool programBlock(int,const uint8_t*)=0;
+  virtual ~HAL() {}
+};
+struct Node { uint8_t used,dir,parent; char name[NameBytes]; uint16_t offset,length; };
+struct Task { uint8_t used,pid,kind,pin,state; uint32_t interval,due,count; };
+class Kernel {
+  HAL& h;
+  Node nodes[Nodes]{};
+  int8_t bank=-1; uint32_t generation=0; bool writeLocked=false;
+  Task tasks[Tasks]{};
+  uint8_t cwd=0, nextPid=2;
+  uint32_t started=0;
+  char line[LineBytes]{}; uint16_t len=0; bool overflow=false, sawCR=false; utf8::Input shellUtf;
+  char pathBuf[96]{}; uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
+  void out(const char*); void fmt(const char*,...); void error(const char*);
+  int child(int,const char*) const; int resolve(const char*) const;
+  bool parentOf(const char*,int&,char*) const; int create(int,const char*,bool);
+  char fileByte(int,size_t) const;
+  bool setFile(int,const char*,bool); bool commit(int=-1,const char* = "",bool=false);
+  bool mount(int,bool); bool blankStorage();
+  void initFS(); void path(int,char*,size_t) const; bool writeFile(const char*,const char*,bool);
+  bool readFile(const char*); bool deviceWrite(const char*,const char*);
+  bool save(); bool load(); 
+  struct EditState { uint16_t offset, at, removed, inserted, before, after; };
+  struct Editor {
+    bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false;
+    utf8::Input utf; uint8_t esc=0, mode=0; char seq[12]{}; size_t seqLen=0;
+    uint16_t pos=0, size=0, top=0, left=0, anchor=0;
+    char data[FileBytes]{}, cut[FileBytes]{};
+    char query[64]{}; uint16_t queryLen=0, cutSize=0;
+    EditState history[UndoSteps]{}; char undo[UndoBytes]{};
+    uint16_t undoUsed=0; uint8_t historySize=0, historyIndex=0; int8_t savedNode=-1;
+  } ed;
+  void editOpen(const char*,bool); void editInput(char); void editDraw(const char* = "");
+  bool editSave(); void editClose(); bool editInsert(const char*,size_t);
+  bool editReplace(size_t,size_t,const char*,size_t,size_t);
+  bool editRecord(size_t,size_t,const char*,size_t,size_t); void editDirty(); void editUndo(bool); void editFind(); void editReset();
+  size_t editStart(size_t) const; size_t editEnd(size_t) const;
+  void execute(char*); void command(int,char**); void prompt();
+public:
+  explicit Kernel(HAL& hal):h(hal){}
+  void boot(); void tick(); void input(char); void run(const char*);
+};
+}
