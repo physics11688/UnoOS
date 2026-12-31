@@ -23,10 +23,10 @@ template<class V> const char* promptOf(V&,long){return ">>> ";}
 
 // UnoVM also runs programs that stay in Flash. It has no room for the text, only
 // for a table of its lines. MicroPython takes long programs as they come.
-template<class V> auto runsLong(V& vm,const char* text,char* table,int)->decltype(vm.executeLong(text,(uint32_t*)table,0)){return vm.executeLong(text,(uint32_t*)table,V::SOURCE/4);}
-template<class V> bool runsLong(V&,const char*,char*,long){return false;}
-template<class V> auto manyLines(V&,const char* text,int)->decltype(V::codeLines(text,0)>0){return V::codeLines(text,V::MAXLINES)>V::MAXLINES;}
-template<class V> bool manyLines(V&,const char*,long){return false;}
+template<class V> auto runsWith(V& vm,const char* text,char* table,int entries,int)->decltype(vm.executeLong(text,(uint32_t*)table,0)){return vm.executeLong(text,(uint32_t*)table,entries);}
+template<class V> bool runsWith(V& vm,const char* text,char*,int,long){return vm.execute(text,false);}
+template<class V> auto linesFit(V&,const char* text,int entries,int)->decltype(V::codeLines(text,0)>0){return V::codeLines(text,entries)<=entries;}
+template<class V> bool linesFit(V&,const char*,int,long){return true;}
 
 template<class VM> class PythonRuntime final : public LanguageRuntime {
   VM& vm;
@@ -86,11 +86,18 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
     return r;
   }
   bool run(){
-    if(!text&&host->longCapacity()&&manyLines(vm,source,0)){
-      FileResult r=settle();if(r!=FileResult::Ok){text=nullptr;failed(r);return false;}
+    // Behind a short program there is mostly room for the table of its lines.
+    const size_t at=(used+4)&~size_t(3);
+    const int room=at<size_t(VM::SOURCE)?int((size_t(VM::SOURCE)-at)/4):0;
+    bool ok;
+    if(!text&&linesFit(vm,source,room,0))ok=runsWith(vm,source,source+at,room,0);
+    else if(!text&&!host->longCapacity())ok=vm.execute(source,false);
+    else{
+      if(!text){FileResult r=settle();if(r!=FileResult::Ok){text=nullptr;failed(r);return false;}}
+      ok=runsWith(vm,text,source,VM::SOURCE/4,0);
     }
-    if(text?runsLong(vm,text,source,0):vm.execute(source,false))return true;
-    report();return false;
+    if(!ok)report();
+    return ok;
   }
   void failed(FileResult r){
     host->print(r==FileResult::ReadOnly?"保存できません。初期化されていないボードでは、UnoOSで format YES を実行してください（保存データは消えます）。\r\n":

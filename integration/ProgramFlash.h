@@ -18,7 +18,7 @@ extern const char __etext[],__data_start__[],__data_end__[];
 }
 
 // The mode register takes a value only in this order.
-__attribute__((always_inline)) static inline void unoosFlashMode(uint8_t value){
+extern "C" __attribute__((section(".code_in_ram"),used,noinline,noclone)) void unoosFlashMode(uint8_t value){
   R_FACI_LP->FPR=0xA5;R_FACI_LP->FPMCR=value;R_FACI_LP->FPMCR=uint8_t(~value);R_FACI_LP->FPMCR=value;
 }
 // At least this many microseconds at 48 MHz: a turn takes three cycles or more.
@@ -27,7 +27,8 @@ __attribute__((always_inline)) static inline void unoosFlashWait(uint32_t us){
 }
 extern "C" bool unoosFlashJob(uint32_t address,const uint32_t* from,uint32_t count);
 // Erase one block (from is null) or program units of eight bytes. The Flash
-// cannot be read meanwhile: this runs in RAM, calls nothing and uses no table.
+// cannot be read meanwhile: this and
+// the function above run in RAM, call nothing else and use no table.
 // A plain function on purpose: the compiler ignores the section for a class member.
 __attribute__((section(".code_in_ram"),used,noinline,noclone,optimize("no-jump-tables,no-tree-loop-distribute-patterns")))
 bool unoosFlashJob(uint32_t address,const uint32_t* from,uint32_t count){

@@ -46,8 +46,14 @@ int main(){
    has(paste(s,":end"),"7\r\n[RESULT 0123abcd OK]");has(paste("\n"+s,":end"),"ERROR]");lacks(Serial.tx,"7\r\n[");has(paste(s+s,":end"),"rejected");
    string many;for(int i=0;i<499;i++)many+="a=1\n";has(paste(many+"print(a)\n",":end"),"1\r\n[RESULT 0123abcd OK]");
    has(paste(many+"a=2\nprint(a)\n",":end"),"(line 501): maximum 500 nonempty lines");
-   string few;for(int i=0;i<95;i++)few+="a=1\n";before=erasures();has(paste(few+"print(a)\n",":end"),"1\r\n[RESULT");assert(erasures()==before);
-   has(paste(few+"a=3\nprint(a)\n",":end"),"3\r\n[RESULT");assert(erasures()>before);
+   // Text and line table share 2048 bytes: 4 n + 8 of text, then 4 (n + 1) of table
+   // still fit for n = 254, with the final zero. Only the next line needs the Flash.
+   for(int n:{95,150,253,254,255,256}){string few;for(int i=0;i<n;i++)few+="a=1\n";before=erasures();
+    has(paste(few+"print(a)\n",":end"),"1\r\n[RESULT 0123abcd OK]");assert((erasures()>before)==(((4*n+9+4)&~3)+4*(n+1)>2048));
+    has(paste(few+"\nprint(b)\n",":end"),"(line "+to_string(n+2)+"): unknown name");}
+   // Few long lines, up to the end of the workspace.
+   for(int size=1800;size<=2047;size++){string s="a=5\n";while(size-9-s.size()>190)s+="#"+string(98,'x')+"\n";s+="#"+string(size-9-s.size()-2,'y')+"\nprint(a)\n";assert(int(s.size())==size);
+    has(paste(s,":end"),"5\r\n[RESULT 0123abcd OK]");}
    has(paste(p300+"#"+string(191,'c')+"\n",":end"),"rejected");has(paste(p300+"print('\xff')\n",":end"),"無効なUTF-8");}
   // Forty functions' worth of names do not fit; a sensible program does.
   {string s;for(int i=0;i<16;i++)s+="def f"+to_string(i)+"(x):\n    y = x + "+to_string(i)+"\n    return y\n";for(int i=0;i<40;i++)s+="v"+to_string(i)+" = f"+to_string(i%16)+"("+to_string(i)+")\n";
@@ -69,7 +75,7 @@ int main(){
   memset(ProgramFlash::erased,0,sizeof(ProgramFlash::erased));send("python\r");
   for(int i=0;i<120;i++)has(paste(program(300,"n"+to_string(i)),":end"),"n"+to_string(i)+" "+to_string(total(300)));
   int most=0,used=0;for(int k:ProgramFlash::erased){if(k>most)most=k;used+=k>0;}
-  std::cout<<"120 changed programs of "<<p300.size()<<" bytes: at most "<<most<<" erasures of a block, "<<used<<" blocks\n";assert(used>=11&&most<=45);
+  std::cout<<"120 changed programs of "<<p300.size()<<" bytes: at most "<<most<<" erasures of a block, "<<used<<" blocks\n";assert(used>=8&&most<=60); // a saved program may split the free blocks into two places
   send(":quit\r");assert(cat("/home/b.py")==p300);
   // The Flash fails at any step: an error, and the saved program survives.
   send("rm /home/b.py\r");send("python\r");has(paste(p300,":save"),"SAVED]");

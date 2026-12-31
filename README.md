@@ -133,9 +133,9 @@ UNOは小さなボードなので、大きさに限りがあります。PicoとE
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 0c1fb0db2532db09e7d2d12590ec8de005d51ed5
+git -C ../UnoPython checkout fea38e8551b74c2c4f10d327a5ee77aaba4e604b
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
-git -C ../KakisuteApp checkout 42791f991e7659e2f4f9cb41c3f26c4cdd940b17
+git -C ../KakisuteApp checkout cb8e54d65ef262aa0f0f2957d9ac4e93fbae335d
 python3 tools/build_app.py
 ```
 
