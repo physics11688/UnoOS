@@ -8,6 +8,7 @@ ESP32-S3 needs a build without USB ("esp32-s3-emulator" in build_micropython.py)
 """
 import os
 import pty
+import signal
 import subprocess
 import sys
 import tempfile
@@ -18,12 +19,27 @@ import test_micropython as host
 
 MACHINES = {"esp32": ("esp32", 0x1000, 4), "esp32-s3": ("esp32s3", 0, 8)}
 
+# The emulated S3 has no analog converter, and the start-up code waits for it forever.
+# A debugger steps over that one function; the firmware itself stays unchanged.
+SKIP = {"esp32-s3": """set pagination off
+target remote :1234
+hbreak adc_hw_calibration
+commands
+silent
+return
+continue
+end
+continue
+info threads
+thread apply all bt 12
+"""}
+
 
 class Emulator(host.Board):
     def __init__(self, name, flash):
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            os.execvp("qemu-system-xtensa", ["qemu-system-xtensa", "-nographic", "-gdb", "tcp::1234", "-monitor", "none", "-serial", "stdio",
+            os.execvp("qemu-system-xtensa", ["qemu-system-xtensa", "-nographic", *(["-S", "-gdb", "tcp::1234"] if name in SKIP else []), "-monitor", "none", "-serial", "stdio",
                                              "-machine", MACHINES[name][0], "-drive", f"file={flash},if=mtd,format=raw",
                                              "-global", f"driver=timer.{MACHINES[name][0]}.timg,property=wdt_disable,value=true"])
         tty.setraw(self.fd)
@@ -38,13 +54,29 @@ def main(name, image):
     with open(flash, "wb") as f:
         f.write(data.ljust(size << 20, b"\xff"))
     b = Emulator(name, flash)
+    debugger = None
+    if name in SKIP:
+        script = os.path.join(os.path.dirname(flash), "skip.gdb")
+        with open(script, "w") as f:
+            f.write(SKIP[name])
+        build = "micropython-" + os.path.basename(image)[len("unoos-"):-len(".bin")]
+        debugger = subprocess.Popen([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-x", script, os.path.join(host.HERE, "../build", build, "micropython.elf")],
+                                    stdin=subprocess.DEVNULL)
     try:
-        b.expect("選択 > ", 60)
+        use(b)
     except SystemExit:
-        # Show where it hangs, if this is a build folder's own firmware.
-        elf = os.path.join(host.HERE, "../build", "micropython-" + os.path.basename(image)[len("unoos-"):-len(".bin")], "micropython.elf")
-        subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-ex", "target remote :1234", "-ex", "info threads", "-ex", "thread apply all bt 12", elf], timeout=60)
+        if debugger:  # show where it hangs
+            debugger.send_signal(signal.SIGINT)
+            debugger.wait(30)
         raise
+    finally:
+        if debugger and debugger.poll() is None:
+            debugger.kill()
+    print(f"{host.checks} checks in the emulator passed")
+
+
+def use(b):
+    b.expect("選択 > ", 60)
     b.type("0\r", "root@uno:", 20)
     print(b.type("uname -a\r", None, 20), b.type("free\r", None, 20), b.type("df\r", None, 20))
     b.shell("echo hello > /home/note.txt", "", 20)
@@ -75,7 +107,6 @@ def main(name, image):
     b.type("0\r", "root@uno:", 20)
     b.shell("cat /home/note.txt", "hello", 20)
     b.close()
-    print(f"{host.checks} checks in the emulator passed")
 
 
 if __name__ == "__main__":

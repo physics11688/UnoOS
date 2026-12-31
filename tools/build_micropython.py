@@ -37,7 +37,7 @@ def make(micropython, port, *arguments):
 # What each port links besides MicroPython itself.
 PARTS = {"pico": ("pico-sdk", "tinyusb", "micropython-lib"),
          "pico-w": ("pico-sdk", "tinyusb", "micropython-lib", "cyw43-driver", "lwip", "mbedtls", "btstack"),
-         "esp32": ("micropython-lib",), "esp32-s3": ("micropython-lib", "tinyusb")}
+         "esp32": ("micropython-lib",), "esp32-s3": ("micropython-lib",)}
 
 
 BSD = """Redistribution and use in source and binary forms, with or without modification,
@@ -79,11 +79,13 @@ def license_text(source, name):
     folders = [("MicroPython " + MICROPYTHON, source, "*")] + [(part, source / "lib" / part, "*") for part in PARTS[name]]
     if name.startswith("esp32"):
         idf = Path(os.environ["IDF_PATH"])
-        folders += [("ESP-IDF", idf, "*"), ("ESP-IDF", idf / "components", "*/*"), ("ESP-IDF", idf / "components", "*/*/*")]
+        folders += [("ESP-IDF", idf, "*"), ("ESP-IDF", idf / "components", "*/*"), ("ESP-IDF", idf / "components", "*/*/*"),
+                    # Downloaded by the build: mdns and, for the S3, tinyusb.
+                    ("component", source / "ports/esp32/managed_components", "*/*")]
     seen, result = set(), list(file_systems(source))
     for title, folder, pattern in folders:
         files = [p for p in sorted(folder.glob(pattern)) if p.is_file() and p.name.upper().startswith(("LICENSE", "COPYING"))]
-        if not files and pattern == "*":
+        if not files:
             raise SystemExit(f"no license file for {title} in {folder}")
         for path in files:
             text = path.read_text(encoding="utf-8", errors="replace").strip()
