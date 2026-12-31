@@ -1,5 +1,4 @@
-UnoOS v0.2.0 host tests (x86-64 GCC; NOT Arduino hardware)
-g++ (Debian 14.2.0-19) 14.2.0
+UnoOS v0.2.1 host tests (x86-64 GCC; not physical Arduino hardware)
 
 Optimized compact (-O2 -Wall -Wextra -Werror):
 PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
@@ -15,18 +14,22 @@ PASS: variables, signed arithmetic, nested repeat/if/else, ADC/GPIO, argument ex
 PASS: Japanese sensor lesson (line-only, ADC low/high, explicit save, stop, no ANSI/flash writes while running)
 PASS: UTF-8 differential boundaries, in-place lexer, grouped undo, batched redraw, normalized no-op saves
 PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads
+PASS: ANSI incremental/full viewport equivalence, 240 mixed randomized actions, UTF-8, selection and scroll
+PASS: 160 streaming grep patterns against independent line-search reference
+PASS: 7 read-failure routes, no partial redirect/copy, failed commit recovery and script stop
+PASS: structurally invalid bank rejected even with a valid CRC
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4168 bytes
+Host sizeof(Kernel): 4176 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 PASS: optional runtime lifecycle, CRLF routing/cancellation/reset, protected transactional text APIs, shared 2047-byte source, task ownership and persistence
 PASS: adaptive clipboard, UTF-8 and middle-range cut/paste, full-capacity nano, 1500-byte cp/redirect, non-destructive overflow
 PASS: Python-safe bracketed paste, CRLF and UTF-8, no embedded shortcuts, overflow, manual autoindent toggle
-Host sizeof(Kernel): 4168 B
+Host sizeof(Kernel): 4176 B
 
-Optimized roomy (UNOOS_ROOMY=1):
+Optimized roomy (UNOOS_ROOMY=1; before additional 160-pattern grep test):
 PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
 PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
 PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
@@ -40,71 +43,56 @@ PASS: variables, signed arithmetic, nested repeat/if/else, ADC/GPIO, argument ex
 PASS: Japanese sensor lesson (line-only, ADC low/high, explicit save, stop, no ANSI/flash writes while running)
 PASS: UTF-8 differential boundaries, in-place lexer, grouped undo, batched redraw, normalized no-op saves
 PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads
+PASS: ANSI incremental/full viewport equivalence, 240 mixed randomized actions, UTF-8, selection and scroll
+PASS: 7 read-failure routes, no partial redirect/copy, failed commit recovery and script stop
+PASS: structurally invalid bank rejected even with a valid CRC
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 5704 bytes
+Host sizeof(Kernel): 5712 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 PASS: optional runtime lifecycle, CRLF routing/cancellation/reset, protected transactional text APIs, shared 2047-byte source, task ownership and persistence
 PASS: adaptive clipboard, UTF-8 and middle-range cut/paste, full-capacity nano, 1500-byte cp/redirect, non-destructive overflow
 PASS: Python-safe bracketed paste, CRLF and UTF-8, no embedded shortcuts, overflow, manual autoindent toggle
-Host sizeof(Kernel): 5704 B
+Host sizeof(Kernel): 5712 B
 
-ASan / UBSan (compact; detect_leaks=0 for local runner compatibility):
-PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
-PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
-PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
-PASS: 4098 interrupted cp/mv erase/program boundaries
-PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
-PASS: editor go-to-line, document boundaries, sticky Japanese visual column
-PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel
-PASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
-PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling
-PASS: variables, signed arithmetic, nested repeat/if/else, ADC/GPIO, argument expansion, skipped branches, capacity/overflow/step limits
-PASS: Japanese sensor lesson (line-only, ADC low/high, explicit save, stop, no ANSI/flash writes while running)
-PASS: UTF-8 differential boundaries, in-place lexer, grouped undo, batched redraw, normalized no-op saves
-PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads
-PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
-PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
-PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4168 bytes
-PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
-PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
-PASS: optional runtime lifecycle, CRLF routing/cancellation/reset, protected transactional text APIs, shared 2047-byte source, task ownership and persistence
-PASS: adaptive clipboard, UTF-8 and middle-range cut/paste, full-capacity nano, 1500-byte cp/redirect, non-destructive overflow
-PASS: Python-safe bracketed paste, CRLF and UTF-8, no embedded shortcuts, overflow, manual autoindent toggle
-Host sizeof(Kernel): 4168 B
+Real UnoPython VM integration (-O2, mocked UnoIO):
+PASS: real UnoPython VM file/REPL, Python indentation and Japanese, GPIO, error, interrupt and 2038-byte file; VM=6416 B, adapter=48 B, Kernel=4176 B
 
-Real UnoPython VM integration (-O2; combined Wi-Fi/BLE VM configuration, mocked I/O):
-PASS: real UnoPython VM file/REPL, Python indentation and Japanese, GPIO, error, interrupt and 2038-byte file; VM=6416 B, adapter=48 B, Kernel=4168 B
+Real UnoPython VM integration (ASan/UBSan, mocked UnoIO):
+PASS: real UnoPython VM file/REPL, Python indentation and Japanese, GPIO, error, interrupt and 2038-byte file; VM=6416 B, adapter=48 B, Kernel=4176 B
 
-Real UnoPython VM integration (ASan/UBSan, mocked I/O):
-PASS: real UnoPython VM file/REPL, Python indentation and Japanese, GPIO, error, interrupt and 2038-byte file; VM=6416 B, adapter=48 B, Kernel=4168 B
+Benchmark with identical workload on v0.2.0 and v0.2.1 (simulated 64-byte aligned cache):
 
-External VM sources: physics11688/UnoPython commit 2917654aeb362c179031b133d0d3fb2eed44b088. Separately fetched; not vendored into UnoOS.
-Simulator smoke: PASS (sensor lesson menu, editor save, return to shell, absent Python runtime message, help all).
-
-Benchmark (same workload as v0.1.9; simulated 64-byte aligned hardware cache):
+v0.2.0:
 Kernel=4168 Node=30 Task=16
 commit-4pages      reads=10069 cache64=164 calls=0 bytes=0 erase=4 program=4
 flash-image=5e2c466d
 boot-2banks        reads=6723 cache64=115 calls=7 bytes=651 erase=0 program=0
 cat-875B           reads=875 cache64=14 calls=14 bytes=880 erase=0 program=0
+open-875B          reads=1750 cache64=14 calls=57 bytes=687 erase=0 program=0
 edit-80-unbatched  reads=0 cache64=0 calls=4720 bytes=60997 erase=0 program=0
 edit-80-paste      reads=0 cache64=0 calls=177 bytes=2325 erase=0 program=0
-v0.1.9 reference: Kernel=4144 B; erase/program/read/output metrics unchanged except one extra boot output call (same byte count). Matching FNV-1a flash image 5e2c466d.
+grep-miss-875B     reads=23195 cache64=662 calls=0 bytes=0 erase=0 program=0
+edit-40-visible    reads=0 cache64=0 calls=2200 bytes=17848 erase=0 program=0
 
-Host -Os per-function stack estimate (bytes, excluding called functions):
-editInput 112; editLineAction 64; editCopy 80; execute 400; mount 864; commitBytes 1312; storeAt 80; loadText 80; startRuntime 48.
-Host -Os object text sum: 62696 B (v0.1.9) -> 69285 B (v0.2.0; +10.5%). Kernel object +24 B; file limit 1023 -> 2047 B; total data capacity unchanged (3384 B). Not ARM ROM/RAM estimates.
+v0.2.1:
+Kernel=4176 Node=30 Task=16
+commit-4pages      reads=6727 cache64=111 calls=0 bytes=0 erase=4 program=4
+flash-image=5e2c466d
+boot-2banks        reads=3381 cache64=62 calls=7 bytes=651 erase=0 program=0
+cat-875B           reads=875 cache64=14 calls=14 bytes=880 erase=0 program=0
+open-875B          reads=875 cache64=14 calls=57 bytes=687 erase=0 program=0
+edit-80-unbatched  reads=0 cache64=0 calls=2360 bytes=33975 erase=0 program=0
+edit-80-paste      reads=0 cache64=0 calls=137 bytes=1867 erase=0 program=0
+grep-miss-875B     reads=875 cache64=14 calls=0 bytes=0 erase=0 program=0
+edit-40-visible    reads=0 cache64=0 calls=760 bytes=11648 erase=0 program=0
 
-Not verified locally: target Arduino Core/ARM compile, integrated board UnoIO, radio/802.1X, physical board, real Flash interruptions, actual stack or heap. No board firmware uploaded. Default UnoOS sketch does not link UnoPython. Reference bridge is synchronous and relies on UnoIO interruption inside VM execution. No leak sanitizer in these runs.
+The flash snapshot image and erase/program counts are unchanged. Metrics are operation counts, not measured device latency.
 
-CI target build (code commit 4689098b56873c4981d9835cfcda997a313a005f; run 52922180661; board job 163844685561): PASS.
-Renesas Core 1.6.0, arduino:renesas_uno:unor4wifi, standalone sketch (no UnoVM):
-Sketch uses 105896 bytes (40%) of program storage space. Maximum is 262144 bytes.
-Global variables use 11380 bytes (34%) of dynamic memory, leaving 21388 bytes for local variables. Maximum is 32768 bytes.
-Compile/link only; not a hardware test and not the combined firmware.
+Previous v0.2.0 ARM CI: 105896 B program flash, 11380 B static RAM; run 52922180661.
+Current v0.2.1 target compile and final all-profile/sanitizer verification pending CI.
 
-CI host job 163844685093: PASS (test/roomy, ASan/UBSan, pinned actual UnoPython test/ASan, benchmark). Both jobs completed successfully.
+External VM source: physics11688/UnoPython commit 2917654aeb362c179031b133d0d3fb2eed44b088 (not vendored).
+Not verified: physical board, real flash interruption, actual UART speed/latency, stack or heap, integrated board UnoIO, radio/802.1X, remote shell. Default sketch does not link UnoPython. No board firmware uploaded. Reference adapter is synchronous and relies on UnoIO interruption inside VM execution.

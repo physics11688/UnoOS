@@ -76,7 +76,7 @@ class Kernel : private RuntimeHost {
   bool commitBytes(int,const char*,size_t,bool);
   bool mount(int,bool); bool blankStorage();
   void initFS(); void path(int,char*,size_t) const; bool writeFile(const char*,const char*,bool);
-  bool readFile(const char*); int regularFile(const char*); void readRange(int,size_t,size_t);
+  bool readFile(const char*); int regularFile(const char*); bool readRange(int,size_t,size_t);
   void transfer(const char*,const char*,bool); bool deviceWrite(const char*,const char*);
   bool save(); bool load(); 
   struct EditState { uint16_t offset, at, removed, inserted, before, after; };
@@ -84,6 +84,8 @@ class Kernel : private RuntimeHost {
     bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false, simple=false, typing=false, pasting=false, pasteStopped=false, autoIndent=true;
     uint8_t mode=0;
     uint16_t pos=0, size=0, top=0, left=0, anchor=0, goalCol=0xffff;
+    bool screenValid=false, screenSelection=false;
+    uint16_t screenTop=0, screenLeft=0, dirtyFirst=0xffff, dirtyLast=0;
     uint16_t queryLen=0, cutSize=0, savedSize=0; uint32_t savedHash=0;
     EditState history[UndoSteps]{}; char undo[UndoBytes]{};
     uint16_t undoUsed=0; uint8_t historySize=0, historyIndex=0; int8_t savedNode=-1;
@@ -93,7 +95,7 @@ class Kernel : private RuntimeHost {
   void editOpen(const char*,bool,const char* starter=nullptr,bool simple=false); void editInput(char); void editLineInput(char); void editLineAction(const char*); void editLineDraw(const char*); void editDraw(const char* = "");
   bool editSave(); void editClose(); bool editInsert(const char*,size_t,char prefix=0,bool coalesce=false);
   bool editReplace(size_t,size_t,const char*,size_t,size_t,char prefix=0,bool coalesce=false);
-  bool editRecord(size_t,size_t,const char*,size_t,size_t,char,bool); void editDirty(); void editUndo(bool); void editFind(); void editReset();
+  bool editRecord(size_t,size_t,const char*,size_t,size_t,char,bool); void editDirty(); void editMark(size_t,size_t,const char*,size_t,char=0); void editUndo(bool); void editFind(); void editReset();
   size_t editStart(size_t) const; size_t editEnd(size_t) const;
   void execute(char*); void command(int,char**); void prompt();
 public:

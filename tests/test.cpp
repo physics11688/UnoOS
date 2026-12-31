@@ -3,15 +3,48 @@
 #include <iostream>
 #include <string>
 #include <cstring>
+#include <cstdio>
 #include <array>
 #include <random>
 struct Fake:uno::HAL{
- uint32_t clock=0; std::string text; uint8_t mem[8192]; int pins[14]{}; unsigned writes[14]{}; bool reset=false; int capacity=8192; int budget=-1; int analogBase=100; unsigned erases=0,programs=0;
+ uint32_t clock=0; std::string text; uint8_t mem[8192]; int pins[14]{}; unsigned writes[14]{}; bool reset=false; int capacity=8192; int budget=-1; int readBudget=-1; int analogBase=100; unsigned erases=0,programs=0;
  Fake(){memset(mem,255,sizeof(mem));}
  uint32_t now()override{return clock;} void output(const char*s)override{text+=s;}
  void mode(int,int)override{} int digital(int p)override{return pins[p];} void digital(int p,int v)override{pins[p]=v;writes[p]++;}
  int analog(int p)override{return analogBase+p;} void pwm(int p,int v)override{pins[p]=v;} void reboot()override{reset=true;}
- int storeSize()override{return capacity;} uint8_t loadByte(int p)override{return mem[p];} bool eraseBlock(int p)override{if(p<0||p%1024||p+1024>storeSize())return false;++erases;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;mem[p+i]=255;}return true;} bool programBlock(int p,const uint8_t* b)override{if(p<0||p%1024||p+1024>storeSize())return false;++programs;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;if(mem[p+i]!=255)return false;mem[p+i]=b[i];}return true;}
+ int storeSize()override{return capacity;} uint8_t loadByte(int p)override{assert(p>=0&&p<int(sizeof(mem)));if(!capacity||readBudget==0){capacity=0;return 0;}if(readBudget>0)--readBudget;return mem[p];} bool eraseBlock(int p)override{if(p<0||p%1024||p+1024>storeSize())return false;++erases;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;mem[p+i]=255;}return true;} bool programBlock(int p,const uint8_t* b)override{if(p<0||p%1024||p+1024>storeSize())return false;++programs;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;if(mem[p+i]!=255)return false;mem[p+i]=b[i];}return true;}
+};
+// Small ANSI terminal reference for the sequences emitted by editDraw.
+// Compare text, syntax/selection style and cursor, not temporary status text.
+struct Screen {
+ struct Cell {std::string ch;int style=0;bool operator==(const Cell& o)const{return ch==o.ch&&style==o.style;}};
+ std::array<std::array<Cell,100>,24> rows{};size_t row=0,col=0;int style=0;
+ void feed(const std::string& s){
+  for(size_t i=0;i<s.size();){
+   if(s[i]=='\x1b'){
+    assert(i+1<s.size()&&s[i+1]=='[');size_t a=i+2,e=a;
+    while(e<s.size()&&(s[e]<'@'||s[e]>'~'))++e;
+    assert(e<s.size());std::string args=s.substr(a,e-a);int x=0,y=0;std::sscanf(args.c_str(),"%d;%d",&x,&y);
+    switch(s[e]){
+     case 'H':row=x?size_t(x-1):0;col=y?size_t(y-1):0;break;
+     case 'K':assert(x==2&&row<rows.size());rows[row]={};break;
+     case 'J':assert(x==2);rows={};break;
+     case 'm':if(x==0)style=0;else if(x==7)style|=256;else style=(style&256)|x;break;
+     case 'h':case 'l':break;
+     default:assert(false);
+    }
+    i=e+1;continue;
+   }
+   if(s[i]=='\r'){col=0;++i;continue;}
+   if(s[i]=='\n'){row++;++i;continue;}
+   uint32_t cp;unsigned n;assert(uno::utf8::decode(s.data()+i,s.size()-i,cp,n));
+   unsigned w=uno::utf8::width(cp);assert(row<rows.size()&&col+w<=rows[row].size());
+   if(w){rows[row][col]={s.substr(i,n),style};if(w==2)rows[row][col+1]={"~",style};col+=w;}
+   else if(col){size_t pos=col-1;if(pos&&rows[row][pos].ch=="~")--pos;rows[row][pos].ch+=s.substr(i,n);}
+   i+=n;
+  }
+ }
+ void sameEditor(const Screen& other)const{for(size_t i=0;i<13;i++)assert(rows[i]==other.rows[i]);assert(row==other.row&&col==other.col);}
 };
 int main(){Fake h;uno::Kernel k(h);k.boot();
  auto cmd=[&](const char*s,const char*want=""){h.text.clear();k.run(s);if(h.text.find(want)==std::string::npos){std::cerr<<s<<" => "<<h.text<<" expected "<<want<<'\n';abort();}if(!*want)assert(h.text.empty());};
@@ -376,6 +409,62 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
   if(cut==8192)assert(!original);
  }
  std::cout<<"PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads\n";
+ }
+ // Incremental viewport matches forced full redraw after mixed mutations,
+ // multi-line batches, Japanese, syntax, selection, history and both scroll axes.
+ {
+  Fake f;uno::Kernel e(f);e.boot();f.text.clear();e.run("micro /tmp/screen.py");
+  Screen screen;screen.feed(f.text);f.text.clear();
+  auto keys=[&](const std::string& v){for(char c:v)e.input(c);screen.feed(f.text);f.text.clear();};
+  auto same=[&]{Screen fresh=screen;e.input(12);fresh.feed(f.text);f.text.clear();screen.sameEditor(fresh);screen=fresh;};
+  keys("if x:\n  echo \"hello\"\n# comment\n日本語" );same();
+  keys("\x1b[1;5H");keys("# ");keys("が");keys("\x1b[B\x1b[C\x7f");same();
+  keys("\x1b[1;2C\x03\x18\x16\x1a\x19");same();
+  keys("\x1b[1;5F");
+  e.beginInputBatch();for(int i=0;i<18;i++)for(char c:std::string("\n# 日本語"))e.input(c);e.endInputBatch();screen.feed(f.text);f.text.clear();same();
+  keys(std::string(100,'x'));same();keys("\x1b[1;5H\x1b[B");same();
+  keys("\x1b[200~print(1)\nprint(2)\x1b[201~");same();
+  std::mt19937 random(71);const char* events[]={"a","日","\n","\x7f","\x1b[A","\x1b[B","\x1b[C","\x1b[D","\x1a","\x19","\x1b[1;2C","\x03","\x18","\x16"};
+  for(int i=0;i<240;i++){keys(events[random()%14]);if(i%5==0)same();}same();
+  keys("\x13");same();
+  std::cout<<"PASS: ANSI incremental/full viewport equivalence, 240 mixed randomized actions, UTF-8, selection and scroll\n";
+ }
+ // Match the streaming search against a simple independent string search.
+ {
+  Fake disk;uno::Kernel e(disk);e.boot();std::mt19937 random(239);std::array<std::string,16> lines;
+  for(size_t i=0;i<lines.size();i++){for(int j=0;j<80;j++)lines[i]+=char('a'+random()%3);e.run(("echo "+lines[i]+(i?" >> ":" > ")+"/tmp/grep").c_str());}
+  for(int trial=0;trial<160;trial++){
+   std::string pattern;for(unsigned j=0,n=random()%20;j<n;j++)pattern+=char('a'+random()%3);
+   std::string expected;for(size_t i=0;i<lines.size();i++)if(lines[i].find(pattern)!=std::string::npos)expected+=std::to_string(i+1)+":"+lines[i]+"\r\n";
+   disk.text.clear();e.run(("grep -n \""+pattern+"\" /tmp/grep").c_str());assert(disk.text==expected);
+  }
+  std::cout<<"PASS: 160 streaming grep patterns against independent line-search reference\n";
+ }
+ // Simulate sticky block-device read failure exactly as board HAL reports it.
+ // No redirect or copy can publish a truncated file; old bank remains untouched.
+ {
+  Fake disk;uno::Kernel e(disk);e.boot();e.run("echo abcdef > /tmp/source");e.run("echo safe > /tmp/dest");
+  uint8_t saved[8192];memcpy(saved,disk.mem,sizeof(saved));
+  const char* commands[]={"cat /tmp/source > /tmp/dest","cp /tmp/source /tmp/copy","wc /tmp/source > /tmp/dest","grep no /tmp/source > /tmp/dest","head /tmp/source > /tmp/dest","tail /tmp/source > /tmp/dest","micro /tmp/source"};
+  for(auto c:commands){
+   disk.capacity=8192;disk.readBudget=-1;e.boot();disk.text.clear();disk.readBudget=2;unsigned writes=disk.programs;e.run(c);
+   assert(disk.text.find("file read failed")!=std::string::npos&&disk.programs==writes&&!memcmp(saved,disk.mem,sizeof(saved)));
+   disk.capacity=8192;disk.readBudget=-1;e.run("cat /tmp/dest");assert(disk.text.find("safe\r\n")!=std::string::npos);
+  }
+  disk.readBudget=2;e.run("echo new > /tmp/dest");assert(disk.capacity==0); // failed source during commit
+  disk.capacity=8192;disk.readBudget=-1;e.boot();disk.text.clear();e.run("cat /tmp/dest");assert(disk.text=="safe\r\n");
+  e.run("echo echo unsafe > /tmp/stop.sh");e.run("sh /tmp/stop.sh");disk.readBudget=1;disk.text.clear();e.tick();assert(disk.text.find("保存データを読み込めません")!=std::string::npos&&disk.text.find("unsafe")==std::string::npos);
+  disk.capacity=8192;disk.readBudget=-1;e.run("cat /tmp/dest");assert(disk.text.find("safe\r\n")!=std::string::npos);
+  std::cout<<"PASS: 7 read-failure routes, no partial redirect/copy, failed commit recovery and script stop\n";
+ }
+ // A malformed new bank with its CRC recomputed must still fail structure validation.
+ {
+  Fake disk;uno::Kernel e(disk);e.boot();e.run("echo old > /tmp/a");e.run("echo new > /tmp/a");
+  uint8_t* bank=disk.mem+4096;bank[16]=2;uint32_t crc=~0u;int total=bank[9]+256*bank[10];
+  for(int i=9;i<total;i++){if(i==15)continue;crc^=bank[i];for(int j=0;j<8;j++)crc=(crc>>1)^((0u-(crc&1u))&0xedb88320u);}
+  crc=~crc;for(int j=0;j<4;j++)bank[5+j]=uint8_t(crc>>(8*j));
+  e.boot();disk.text.clear();e.run("cat /tmp/a");assert(disk.text=="old\r\n");
+  std::cout<<"PASS: structurally invalid bank rejected even with a valid CRC\n";
  }
  std::cout<<"PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting\n";
  std::cout<<"PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo\n";

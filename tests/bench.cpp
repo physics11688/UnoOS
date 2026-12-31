@@ -31,7 +31,7 @@ int main(){
  uint32_t hash=2166136261u;for(auto b:m.mem)hash=(hash^b)*16777619u;std::printf("flash-image=%08lx\n",(unsigned long)hash);
  m.clear();k.boot();m.show("boot-2banks");
  m.clear();k.run("cat /tmp/new");m.show("cat-875B");assert(m.bytes==880);
- k.run("micro /tmp/new");for(char c:std::string("\x1b[1;5F"))k.input(c);
+ m.clear();k.run("micro /tmp/new");m.show("open-875B");for(char c:std::string("\x1b[1;5F"))k.input(c);
  m.clear();for(int i=0;i<80;i++)k.input('x');m.show("edit-80-unbatched");
  k.input(17);k.input('n');
  k.run("micro /tmp/new");for(char c:std::string("\x1b[1;5F"))k.input(c);
@@ -46,4 +46,8 @@ int main(){
 #endif
  }
  m.show("edit-80-paste");
+ k.input(17);k.input('n');
+ m.clear();k.run("grep aaaaaaaaaaaaaaaaaaaaaaaaaaaaaab /tmp/new");m.show("grep-miss-875B");assert(m.bytes==0);
+ k.run("micro /tmp/short.py");for(char c:std::string("# Arduino\nprint(1)\n# 日本語\n"))k.input(c);
+ m.clear();for(int i=0;i<40;i++)k.input('x');m.show("edit-40-visible");
 }
