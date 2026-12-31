@@ -69,6 +69,11 @@ jobs:
           git config --global --add safe.directory '*'
           . "$IDF_PATH/export.sh"
           python tools/build_micropython.py --micropython deps/micropython ${{ matrix.board }}
+      - name: Start it in the emulator
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh" > /dev/null
+          python tests/mpy_qemu.py ${{ matrix.board }} build/boards/unoos-${{ matrix.board }}.bin
       - uses: actions/upload-artifact@v4
         with:
           name: boards-${{ matrix.board }}

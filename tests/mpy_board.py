@@ -106,8 +106,11 @@ class TestBoard(unoos_board.Board):
         self.running = False
         super().end()
 
+    def radio(self):
+        return len(sys.argv) > 3
+
     def wlan(self):
-        return Lan() if len(sys.argv) > 3 else None
+        return Lan()
 
     def format(self, *_):
         import os

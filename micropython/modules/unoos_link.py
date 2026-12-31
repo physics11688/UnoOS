@@ -10,7 +10,8 @@ PORT = 2222
 class Link:
     def __init__(self, board):
         self.board = board
-        self.wlan = board.wlan()
+        self.radio = board.radio()
+        self.wlan = None  # started only when it is wanted: it takes memory
         self.listening = False
         self.checked = time.ticks_ms()
         self.joined = time.ticks_add(self.checked, -60000)
@@ -28,7 +29,7 @@ class Link:
         return len(lines) > 1 and len(lines[0]) == 32 and len(lines[1]) == 64
 
     def state(self):
-        if not self.wlan:
+        if not self.radio:
             return "NONE"
         if not self.wanted():
             return "OFF"
@@ -37,10 +38,12 @@ class Link:
     # Called between the steps of the shell, never while a program runs.
     def tick(self):
         now = time.ticks_ms()
-        if not self.wlan or time.ticks_diff(now, self.checked) < 1000:
+        if not self.radio or time.ticks_diff(now, self.checked) < 1000:
             return
         self.checked = now
         wanted = self.wanted()
+        if wanted and not self.wlan:
+            self.wlan = self.board.wlan()
         online = wanted and self.wlan.isconnected()
         if self.listening != online:
             self.listen(online)

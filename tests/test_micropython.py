@@ -243,6 +243,9 @@ print('main ends')""")
     b.expect(">>> ")
     b.type(":quit\r")
     b.type("python\r", ">>> ")
+    # Threads of a PC cannot be ended from outside, as those of the boards are: this
+    # one stops when its variables are gone, and says so.
+    time.sleep(0.3)
     check(paste(b, "print('next')")[0] == "OK", "after a stopped thread")
     b.close()
 

@@ -337,13 +337,17 @@ class Board:
 
     # The registered Wi-Fi
 
-    def wlan(self):
+    def radio(self):
         try:
             import network
+        except ImportError:
+            return False
+        return hasattr(network, "WLAN")
 
-            return network.WLAN(network.STA_IF)
-        except (ImportError, AttributeError):
-            return None
+    def wlan(self):
+        import network
+
+        return network.WLAN(network.STA_IF)
 
 
 FROZEN = ("asyncio", "network", "socket", "ssl", "requests", "aioble", "wifi", "neopixel", "dht", "onewire", "ds18x20", "mip", "umqtt", "urequests", "ntptime")

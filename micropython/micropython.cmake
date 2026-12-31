@@ -14,5 +14,11 @@ target_include_directories(usermod_unoos INTERFACE
     ${CMAKE_CURRENT_LIST_DIR} ${UNOOS_DIR}/UnoOS ${UNOOS_DIR}/integration
 )
 target_compile_definitions(usermod_unoos INTERFACE UNOOS_FILES=1)
+# Let the editor start the boot program over USB, without the board's buttons.
+if(IDF_TARGET STREQUAL "esp32s3")
+    target_compile_definitions(usermod_unoos INTERFACE MICROPY_HW_USB_CDC_DTR_RTS_BOOTLOADER=1)
+elseif(NOT DEFINED IDF_TARGET)
+    target_compile_definitions(usermod_unoos INTERFACE MICROPY_HW_USB_CDC_1200BPS_TOUCH=1)
+endif()
 target_compile_options(usermod_unoos INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++17>)
 target_link_libraries(usermod INTERFACE usermod_unoos)
