@@ -36,6 +36,8 @@ void setup() {
 }
 void loop() {
   kernel.tick();
+  kernel.beginInputBatch();
   for(int i=0;i<32 && Serial.available();i++) kernel.input((char)Serial.read());
+  kernel.endInputBatch();
   delay(1);
 }

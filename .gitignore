@@ -10,3 +10,7 @@
 /optimized.log
 /sanitized.log
 /roomy.log
+/bench
+/bench.exe
+/bench.log
+/simulator.log

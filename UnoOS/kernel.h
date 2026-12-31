@@ -9,7 +9,7 @@ namespace uno {
 #define UNOOS_ROOMY 0
 #endif
 constexpr int Nodes=24, FileBytes=1024, BankBytes=4096, BlockBytes=1024,
-              UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, Tasks=8, LineBytes=192, HistoryBytes=256;
+              UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, Tasks=8, LineBytes=192, HistoryBytes=256, QueryBytes=64;
 static_assert(FileBytes<=65535 && BankBytes<=65535 && UndoBytes<=65535,"16-bit buffer indexes");
 struct HAL {
   virtual uint32_t now()=0;
@@ -26,8 +26,10 @@ struct HAL {
   virtual bool programBlock(int,const uint8_t*)=0;
   virtual ~HAL() {}
 };
-struct Node { uint8_t used,dir,parent; char name[NameBytes]; uint16_t offset,length; };
-struct Task { uint8_t used,pid,kind,pin,state; uint32_t interval,due,count; };
+// RAM layout only. FlashFS serializes fields individually in the original format.
+struct Node { uint16_t offset,length; char name[NameBytes]; uint8_t used:1,dir:1,parent:5; };
+struct Task { uint32_t interval,due,count; uint8_t pid,pin; uint8_t used:1,kind:2,state:1; };
+static_assert(Nodes<=32,"five-bit node index");
 class Kernel {
   HAL& h;
   Node nodes[Nodes]{};
@@ -36,19 +38,19 @@ class Kernel {
   uint8_t cwd=0, nextPid=2;
   uint32_t started=0;
   char line[LineBytes]{}, history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
-  uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[8]{};
-  bool overflow=false, sawCR=false; utf8::Input shellUtf;
+  uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[12]{};
+  bool overflow=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
   void shellDraw(); void remember(); void recall(bool); void complete();
   uint8_t menuPage=0, browserDir=0; bool simpleUI=true;
   void showMenu(); void menuChoice(unsigned); void menuName(const char*); void guide();
   bool menuFilePath(const char*,char*); bool menuSelect(const char*);
   struct Script {
-    uint32_t due=0; uint16_t pos=0, row=0, loopPos=0, loopRow=0;
-    int8_t node=-1; uint8_t remaining=0, stopKey=0; bool active=false, waiting=false, lesson=false;
+    uint32_t due=0; uint16_t pos=0, row=0, steps=0;
+    int8_t node=-1; uint8_t depth=0, stopKey=0; bool active=false, waiting=false, lesson=false;
   } script;
   void startScript(const char*,bool=false); void scriptTick();
   void stopScript(const char*); bool scriptAllowed(const char*,bool);
-  void scriptControl(int,char**);
+  void scriptControl(int,char**); bool scriptDirective(char*); bool scriptValue(const char*,int32_t&); bool scriptAssign(const char*,int32_t); bool scriptExpand(int,char**);
   char pathBuf[96]{}; uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
   void out(const char*); void fmt(const char*,...); void error(const char*);
   int child(int,const char*) const; int resolve(const char*) const;
@@ -62,22 +64,23 @@ class Kernel {
   bool save(); bool load(); 
   struct EditState { uint16_t offset, at, removed, inserted, before, after; };
   struct Editor {
-    bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false, simple=false;
-    utf8::Input utf; uint8_t esc=0, mode=0; char seq[12]{}; size_t seqLen=0;
+    bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false, simple=false, typing=false;
+    uint8_t mode=0;
     uint16_t pos=0, size=0, top=0, left=0, anchor=0, goalCol=0xffff;
     char data[FileBytes]{}, cut[FileBytes]{};
-    char query[64]{}; uint16_t queryLen=0, cutSize=0;
+    uint16_t queryLen=0, cutSize=0, savedSize=0; uint32_t savedHash=0;
     EditState history[UndoSteps]{}; char undo[UndoBytes]{};
     uint16_t undoUsed=0; uint8_t historySize=0, historyIndex=0; int8_t savedNode=-1;
   } ed;
   void editOpen(const char*,bool,const char* starter=nullptr,bool simple=false); void editInput(char); void editLineInput(char); void editLineAction(const char*); void editLineDraw(const char*); void editDraw(const char* = "");
-  bool editSave(); void editClose(); bool editInsert(const char*,size_t);
-  bool editReplace(size_t,size_t,const char*,size_t,size_t);
-  bool editRecord(size_t,size_t,const char*,size_t,size_t); void editDirty(); void editUndo(bool); void editFind(); void editReset();
+  bool editSave(); void editClose(); bool editInsert(const char*,size_t,char prefix=0,bool coalesce=false);
+  bool editReplace(size_t,size_t,const char*,size_t,size_t,char prefix=0,bool coalesce=false);
+  bool editRecord(size_t,size_t,const char*,size_t,size_t,char,bool); void editDirty(); void editUndo(bool); void editFind(); void editReset();
   size_t editStart(size_t) const; size_t editEnd(size_t) const;
   void execute(char*); void command(int,char**); void prompt();
 public:
   explicit Kernel(HAL& hal):h(hal){}
   void boot(); void tick(); void input(char); void run(const char*);
+  void beginInputBatch(){batching=true;} void endInputBatch();
 };
 }

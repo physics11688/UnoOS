@@ -6,11 +6,11 @@
 #include <array>
 #include <random>
 struct Fake:uno::HAL{
- uint32_t clock=0; std::string text; uint8_t mem[8192]; int pins[14]{}; unsigned writes[14]{}; bool reset=false; int capacity=8192; int budget=-1; unsigned erases=0,programs=0;
+ uint32_t clock=0; std::string text; uint8_t mem[8192]; int pins[14]{}; unsigned writes[14]{}; bool reset=false; int capacity=8192; int budget=-1; int analogBase=100; unsigned erases=0,programs=0;
  Fake(){memset(mem,255,sizeof(mem));}
  uint32_t now()override{return clock;} void output(const char*s)override{text+=s;}
  void mode(int,int)override{} int digital(int p)override{return pins[p];} void digital(int p,int v)override{pins[p]=v;writes[p]++;}
- int analog(int p)override{return 100+p;} void pwm(int p,int v)override{pins[p]=v;} void reboot()override{reset=true;}
+ int analog(int p)override{return analogBase+p;} void pwm(int p,int v)override{pins[p]=v;} void reboot()override{reset=true;}
  int storeSize()override{return capacity;} uint8_t loadByte(int p)override{return mem[p];} bool eraseBlock(int p)override{if(p<0||p%1024||p+1024>storeSize())return false;++erases;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;mem[p+i]=255;}return true;} bool programBlock(int p,const uint8_t* b)override{if(p<0||p%1024||p+1024>storeSize())return false;++programs;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;if(mem[p+i]!=255)return false;mem[p+i]=b[i];}return true;}
 };
 int main(){Fake h;uno::Kernel k(h);k.boot();
@@ -233,7 +233,7 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  fbKeys("\x11");fb.text.clear();fbKeys("0\n");assert(fb.text.find(u8"ファイル: /home =====")!=std::string::npos);
  // Reboot from populated flash retains guided files.
  uno::Kernel reUi(ui);reUi.boot();ui.text.clear();reUi.run(u8"cat '/home/実験 note.txt'");assert(ui.text==u8"測定結果");
- std::cout<<"PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\\n";
+ std::cout<<"PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\n";
  // Default Arduino IDE Serial Monitor flow: every action is a line plus Enter.
  // No ANSI escape sequences or control keys required for writing or running.
  Fake plain;uno::Kernel plk(plain);plk.boot();auto plKeys=[&](const std::string& v){for(char c:v)plk.input(c);};
@@ -279,7 +279,7 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  testScript("/tmp/x.sh","echo overwrite > /tmp/keep",u8"エラーで停止");
  sf.text.clear();sfk.run("cat /tmp/keep");assert(sf.text=="keep\r\n");
  testScript("/tmp/x.sh","sh /tmp/t.sh",u8"エラーで停止");
- testScript("/tmp/x.sh","repeat 2\nrepeat 2\nend\nend",u8"2行目");
+ testScript("/tmp/x.sh","repeat 2\nendif",u8"2行目");
  testScript("/tmp/x.sh","repeat 1\necho no end",u8"end がありません");
  testScript("/tmp/x.sh","end",u8"エラーで停止");
  testScript("/tmp/x.sh","sleep 60001",u8"エラーで停止");
@@ -289,6 +289,94 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  sf.clock+=60001;sfk.tick();assert(sf.text.find("should-not-run\r\n")==std::string::npos&&sf.text.find(u8"中断しました")!=std::string::npos);
  sf.text.clear();sfk.run("pwd");assert(sf.text=="/\r\n");
  std::cout<<"PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling\n";
+
+
+ {
+ // New script features and limits.
+ auto longScript=[&](const std::string& body,int ticks=200){
+  writeScript("/tmp/x.sh",body);sf.text.clear();unsigned before=sf.programs;
+  sfk.run("sh /tmp/x.sh");for(int z=0;z<ticks;z++){sf.clock++;sfk.tick();}
+  assert(sf.programs==before);
+ };
+ longScript("let n = 3\nlet total = 0\nrepeat $n\nrepeat 2\nlet total = total + 1\nif total >= 4\necho $total\nelse\nif total != 1\necho low $total\nendif\nendif\nend\nend\nlet a = -2147483648\nlet b = a / 2\nlet c = b - 1\nlet d = -7 % 3\nlet e = d * -8\necho $a $b $c $d $e\nlet sample = adc 0\nlet led = 1\ngpio 13 $led\nlet read = gpio 13\necho $sample $read\nlet wait = 2\nsleep $wait\necho done");
+ assert(sf.text.find("low 2\r\nlow 3\r\n4\r\n5\r\n6\r\n")!=std::string::npos);
+ assert(sf.text.find("-2147483648 -1073741824 -1073741825 -1 8\r\n100 1\r\ndone\r\n")!=std::string::npos);
+ assert(sf.text.find(u8"実行完了")!=std::string::npos);
+ longScript("if 1 == 2\nrepeat missing\nif missing > other\nrm /tmp/keep\nlet z = 1 / 0\nendif\nend\nelse\nif 2 <= 2\nif 9 > 8\necho safe\nendif\nendif\nendif");
+ assert(sf.text.find("safe\r\n")!=std::string::npos&&sf.text.find("error:")==std::string::npos);
+ testScript("/tmp/x.sh","echo $total","undefined variable");
+ testScript("/tmp/x.sh","let v = 2147483647 + 1","integer overflow");
+ testScript("/tmp/x.sh","let v = -2147483648 / -1","integer overflow");
+ testScript("/tmp/x.sh","let v = 9 % 0","division by zero");
+ testScript("/tmp/x.sh","let 1x = 4","variable name");
+ testScript("/tmp/x.sh","let v = adc 6","ADC channel");
+ testScript("/tmp/x.sh","let v = gpio 14","digital pin");
+ testScript("/tmp/x.sh","if 1 == 1\nelse\nelse","duplicate else");
+ testScript("/tmp/x.sh","if 1 == 1\nend","end must match");
+ testScript("/tmp/x.sh","if 1 == 1\necho yes",u8"endif がありません");
+ testScript("/tmp/x.sh","repeat 1\nrepeat 1\nrepeat 1\nrepeat 1\nrepeat 1\nrepeat 1\nrepeat 1","nesting limit");
+ std::string vars;for(int z=0;z<17;z++)vars+="let v"+std::to_string(z)+" = "+std::to_string(z)+"\n";
+ testScript("/tmp/x.sh",vars,"variable table full");
+ longScript("repeat 100\nrepeat 100\n# counted\nend\nend",10010);assert(sf.text.find("10000")!=std::string::npos);
+ std::cout<<"PASS: variables, signed arithmetic, nested repeat/if/else, ADC/GPIO, argument expansion, skipped branches, capacity/overflow/step limits\n";
+ Fake sensor;uno::Kernel sk(sensor);sk.boot();
+ auto skeys=[&](const std::string& v){for(char c:v)sk.input(c);};
+ skeys("8\n2\n");assert(sensor.text.find(u8"先に")!=std::string::npos);
+ skeys("1\n0\n2\n");assert(sensor.programs==0);skeys("1\n5\n");assert(sensor.programs>0);
+ unsigned saved=sensor.programs;
+ for(int value:{100,800}){sensor.analogBase=value;sensor.text.clear();skeys("2\n");
+  for(int z=0;z<10;z++){sk.tick();}assert(sensor.pins[13]==(value>=512));
+  assert(sensor.text.find("A0: "+std::to_string(value))!=std::string::npos);
+  for(int z=0;z<2800;z++){sensor.clock++;sk.tick();}
+  assert(!sensor.pins[13]&&sensor.programs==saved&&sensor.text.find(u8"実行完了")!=std::string::npos);
+  assert(sensor.text.find(u8"センサーと条件分岐")!=std::string::npos&&sensor.text.find('\x1b')==std::string::npos);
+ }
+ skeys("2\n");for(int z=0;z<10;z++){sk.tick();}assert(sensor.pins[13]);skeys("0\r\n");assert(!sensor.pins[13]&&sensor.programs==saved);
+ std::cout<<"PASS: Japanese sensor lesson (line-only, ADC low/high, explicit save, stop, no ANSI/flash writes while running)\n";
+ // Differential UTF-8 backward boundaries against the previous forward definition.
+ auto boundaries=[](const std::string& v){
+  using namespace uno::utf8;
+  for(size_t p=0;p<=v.size();p++){
+   size_t a=0;while(a<p){size_t q=next(v.data(),v.size(),a);if(q>p)break;a=q;}
+   assert(floorBoundary(v.data(),v.size(),p)==a);
+   size_t b=0;while(b<p){size_t q=next(v.data(),v.size(),b);if(q>=p)break;b=q;}
+   assert(uno::utf8::prev(v.data(),v.size(),p)==b);
+  }
+ };
+ boundaries(u8"日本語か\u3099\u0301\r\n\u3099a\U000e0100\u0301");
+ std::mt19937 utfRand(3928);for(int z=0;z<1000;z++){
+  std::string v;for(int i=0;i<40;i++){if(utfRand()%7==0)v+=u8"か\u3099";else v+=char(utfRand()%256);}boundaries(v);
+ }
+ Fake opt;uno::Kernel ok(opt);ok.boot();
+ auto oc=[&](const char* c,const std::string& want){opt.text.clear();ok.run(c);assert(opt.text==want);};
+ oc("echo a\\>b>/tmp/q","");oc("echo 'c d'>>/tmp/q","");oc("cat /tmp/q","a>b\r\nc d\r\n");
+ oc("echo a\"b c\"d '' z","ab cd  z\r\n");
+ opt.text.clear();ok.run("echo x>/tmp/q>/tmp/y");assert(opt.text.find("multiple redirects")!=std::string::npos);
+ oc("cat /tmp/q","a>b\r\nc d\r\n");
+ auto okeys=[&](const std::string& v){for(char c:v)ok.input(c);};
+ ok.run("micro /tmp/typed");opt.text.clear();ok.beginInputBatch();okeys(u8"日本語abc");assert(opt.text.empty());ok.endInputBatch();assert(!opt.text.empty());
+ okeys("\x1a");assert(opt.text.find("Undo")!=std::string::npos);okeys("\x19\x1b[H!");okeys("\x1a\x13\x11");oc("cat /tmp/typed",u8"日本語abc");
+ ok.run("micro /tmp/typed");okeys("\x1b[1;5F!\x7f");unsigned prior=opt.programs;okeys("\x13\x11");assert(opt.programs==prior);
+ oc("echo raw > /tmp/raw","");prior=opt.programs;ok.run("micro /tmp/raw");okeys("\x13\x11");assert(opt.programs==prior);oc("cat /tmp/raw","raw\r\n");
+ std::cout<<"PASS: UTF-8 differential boundaries, in-place lexer, grouped undo, batched redraw, normalized no-op saves\n";
+ // Four-page snapshot: interrupt all byte boundaries of a metadata update.
+ Fake four;uno::Kernel fourk(four);fourk.boot();std::array<std::string,3> data;
+ for(int f=0;f<3;f++)for(int z=0;z<5;z++){
+  std::string a(174,char('a'+f));data[f]+=a+"\r\n";
+  fourk.run(("echo "+a+(z?" >> ":" > ")+"/tmp/f"+std::to_string(f)).c_str());
+ }
+ uint8_t stable4[8192];memcpy(stable4,four.mem,sizeof(stable4));assert(stable4[4]==3&&stable4[4096+4]==3);
+ for(int cut=0;cut<=8192;cut++){
+  Fake disk;memcpy(disk.mem,stable4,sizeof(stable4));uno::Kernel before(disk);before.boot();disk.budget=cut;
+  before.run("mv /tmp/f0 /tmp/moved");assert(!memcmp(disk.mem,stable4,4096));
+  disk.budget=-1;uno::Kernel after(disk);after.boot();
+  disk.text.clear();after.run("cat /tmp/f0");bool original=disk.text==data[0];if(!original)assert(disk.text.find("not a regular")!=std::string::npos);
+  disk.text.clear();after.run("cat /tmp/moved");if(original)assert(disk.text.find("not a regular")!=std::string::npos);else assert(disk.text==data[0]);
+  for(int f=1;f<3;f++){disk.text.clear();after.run(("cat /tmp/f"+std::to_string(f)).c_str());assert(disk.text==data[f]);}
+  if(cut==8192)assert(!original);
+ }
+ std::cout<<"PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads\n";
+ }
  std::cout<<"PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting\n";
  std::cout<<"PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo\n";
  std::cout<<"PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot\n";

@@ -1,54 +1,98 @@
-UnoOS v0.1.8 host tests (x86-64 GCC; NOT Arduino hardware)
+UnoOS v0.1.9 host tests (x86-64 GCC; NOT Arduino hardware)
 g++ (Debian 14.2.0-19) 14.2.0
 
-Optimized compact build (-O2 -Wall -Wextra -Werror):
+Optimized compact (-O2 -Wall -Wextra -Werror):
 PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
 PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
 PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
 PASS: 4098 interrupted cp/mv erase/program boundaries
 PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
 PASS: editor go-to-line, document boundaries, sticky Japanese visual column
-PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\nPASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
+PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel
+PASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
 PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling
+PASS: variables, signed arithmetic, nested repeat/if/else, ADC/GPIO, argument expansion, skipped branches, capacity/overflow/step limits
+PASS: Japanese sensor lesson (line-only, ADC low/high, explicit save, stop, no ANSI/flash writes while running)
+PASS: UTF-8 differential boundaries, in-place lexer, grouped undo, batched redraw, normalized no-op saves
+PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4312 bytes
+Host sizeof(Kernel): 4144 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 
-ASan / UBSan (compact, detect_leaks=0: runner does not support LeakSanitizer under ptrace):
+ASan / UBSan (compact; detect_leaks=0 due to runner ptrace limitation):
 PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
 PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
 PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
 PASS: 4098 interrupted cp/mv erase/program boundaries
 PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
 PASS: editor go-to-line, document boundaries, sticky Japanese visual column
-PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\nPASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
+PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel
+PASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
 PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling
+PASS: variables, signed arithmetic, nested repeat/if/else, ADC/GPIO, argument expansion, skipped branches, capacity/overflow/step limits
+PASS: Japanese sensor lesson (line-only, ADC low/high, explicit save, stop, no ANSI/flash writes while running)
+PASS: UTF-8 differential boundaries, in-place lexer, grouped undo, batched redraw, normalized no-op saves
+PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4312 bytes
+Host sizeof(Kernel): 4144 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 
-Optimized roomy profile (UNOOS_ROOMY=1):
+Optimized roomy (UNOOS_ROOMY=1):
 PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
 PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
 PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
 PASS: 4098 interrupted cp/mv erase/program boundaries
 PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
 PASS: editor go-to-line, document boundaries, sticky Japanese visual column
-PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\nPASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
+PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel
+PASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
 PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling
+PASS: variables, signed arithmetic, nested repeat/if/else, ADC/GPIO, argument expansion, skipped branches, capacity/overflow/step limits
+PASS: Japanese sensor lesson (line-only, ADC low/high, explicit save, stop, no ANSI/flash writes while running)
+PASS: UTF-8 differential boundaries, in-place lexer, grouped undo, batched redraw, normalized no-op saves
+PASS: 8193 interrupted four-page rename boundaries preserve previous bank and all payloads
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 5848 bytes
+Host sizeof(Kernel): 5680 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 
-Simulator smoke: PASS: threaded simulator simple menu, sample save/run and shell read-back (no ANSI).
-Host -Os function stack estimates: commit 1232 B; mount 912 B; editLineAction 256 B; scriptTick 48 B.
-Arduino CLI/board build, Arduino IDE Serial Monitor actual device, physical Flash power loss, GPIO and board RAM use: NOT TESTED.
+Simulator smoke: PASS (piped Japanese menu 8, open/edit/save sensor starter, return to shell, help all). No physical board.
+
+Benchmark: same tests/bench.cpp and mock HAL (v0.1.8 without UNOOS_BENCH_BATCH, v0.1.9 with it). Cache64 models a 64-byte aligned read cache; counts are not hardware timing.
+Baseline v0.1.8 (commit 8b3e15fc8c3aff561717a04fd9be7f893fb2ae08):
+Kernel=4312 Node=32 Task=20
+commit-4pages      reads=19935 cache64=331 calls=0 bytes=0 erase=4 program=4
+flash-image=5e2c466d
+boot-2banks        reads=20124 cache64=325 calls=6 bytes=609 erase=0 program=0
+cat-875B           reads=880 cache64=14 calls=880 bytes=880 erase=0 program=0
+edit-80-unbatched  reads=70000 cache64=1120 calls=31249 bytes=60997 erase=0 program=0
+edit-80-paste      reads=70000 cache64=1120 calls=31249 bytes=60997 erase=0 program=0
+
+New v0.1.9:
+Kernel=4144 Node=30 Task=16
+commit-4pages      reads=10069 cache64=164 calls=0 bytes=0 erase=4 program=4
+flash-image=5e2c466d
+boot-2banks        reads=6723 cache64=115 calls=6 bytes=651 erase=0 program=0
+cat-875B           reads=875 cache64=14 calls=14 bytes=880 erase=0 program=0
+edit-80-unbatched  reads=0 cache64=0 calls=4720 bytes=60997 erase=0 program=0
+edit-80-paste      reads=0 cache64=0 calls=177 bytes=2325 erase=0 program=0
+
+Host -Os function-local stack estimate (bytes; excludes called functions):
+Function                 v0.1.8  v0.1.9
+editInput                   1120     112
+editLineAction               256      64
+execute                      560     400
+mount                        912     864
+commit                      1232    1312
+
+Host -Os object text sum (kernel/editor/learning): 54668 -> 62696 bytes. New functionality increases code size; not a board flash measurement.
+
+Not verified: target Arduino Core/ARM compile, physical hardware, real Flash interruption, Arduino IDE Serial Monitor rendering, Wi-Fi/802.1X/remote shell. No ESP32 firmware or bootloader update. Legacy snapshot and on-disk v3 format remain supported; benchmark physical flash image checksum matches.

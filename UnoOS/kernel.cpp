@@ -27,13 +27,19 @@ int Kernel::create(int p,const char*s,bool d){if(!validName(s)||child(p,s)>=0)re
 char Kernel::fileByte(int i,size_t j) const {const auto& n=nodes[i];if(j>=n.length)return 0;if(n.offset==0xffff)return "uno\n"[j];if(n.offset==0xfffe)return "Welcome to UnoOS\n"[j];return char(h.loadByte(n.offset+j));}
 bool Kernel::setFile(int i,const char* data,bool append){return commit(i,data,append);}
 void Kernel::initFS(){memset(nodes,0,sizeof(nodes));nodes[0].used=nodes[0].dir=1;int etc=create(0,"etc",true);create(0,"bin",true);create(0,"dev",true);create(0,"proc",true);create(0,"tmp",true);create(0,"home",true);int f=create(etc,"hostname",false);nodes[f].offset=0xffff;nodes[f].length=4;f=create(etc,"motd",false);nodes[f].offset=0xfffe;nodes[f].length=17;cwd=0;}
-void Kernel::path(int i,char*b,size_t cap) const {int stack[Nodes],n=0;while(i&&n<Nodes){stack[n++]=i;i=nodes[i].parent;}size_t pos=0;b[pos++]='/';while(n){const char*s=nodes[stack[--n]].name;size_t k=strlen(s);if(pos+k+(n?1:0)>=cap){snprintf(b,cap,"(path too long)");return;}memcpy(b+pos,s,k);pos+=k;if(n)b[pos++]='/';}b[pos]=0;}
+void Kernel::path(int i,char*b,size_t cap) const {uint8_t stack[Nodes];int n=0;while(i&&n<Nodes){stack[n++]=i;i=nodes[i].parent;}size_t pos=0;b[pos++]='/';while(n){const char*s=nodes[stack[--n]].name;size_t k=strlen(s);if(pos+k+(n?1:0)>=cap){snprintf(b,cap,"(path too long)");return;}memcpy(b+pos,s,k);pos+=k;if(n)b[pos++]='/';}b[pos]=0;}
 bool Kernel::deviceWrite(const char* p,const char*s){long v;char b[24];size_t n=strlen(s);while(n&&isspace((unsigned char)s[n-1]))--n;if(n>=sizeof(b)){error("value too long");return false;}memcpy(b,s,n);b[n]=0;int pin=pinName(p,"gpio",13);if(pin>=0){if(!number(b,0,1,v)){error("GPIO expects 0 or 1");return false;}h.mode(pin,1);h.digital(pin,v);return true;}pin=pinName(p,"pwm",13);if(pin>=0&&pwmPin(pin)){if(!number(b,0,255,v)){error("PWM expects 0..255");return false;}h.mode(pin,1);h.pwm(pin,v);return true;}error("unknown or read-only device");return false;}
 bool Kernel::writeFile(const char*s,const char*data,bool append){int p;char b[NameBytes];if(!parentOf(s,p,b)){error("invalid path");return false;}if(p==child(0,"dev")){if(append){error("cannot append to device");return false;}return deviceWrite(b,data);}if(p==child(0,"proc")||p==child(0,"bin")){error("read-only directory");return false;}int i=child(p,b);if(i>=0&&nodes[i].dir){error("is a directory");return false;}size_t old=(append&&i>=0)?nodes[i].length:0;if(old+strlen(data)>=FileBytes){error("file capacity exceeded");return false;}bool fresh=i<0;if(fresh)i=create(p,b,false);if(i<0){error("filesystem full");return false;}if(!setFile(i,data,append)){if(fresh)nodes[i]=Node{};error("flash full, locked or write failed");return false;}return true;}
-bool Kernel::readFile(const char*s){int p;char b[NameBytes];if(parentOf(s,p,b)){if(p==child(0,"dev")){int pin=pinName(b,"gpio",13);if(pin>=0){fmt("%d\r\n",h.digital(pin));return true;}pin=pinName(b,"adc",5);if(pin>=0){fmt("%d\r\n",h.analog(pin));return true;}error("unknown or write-only device");return false;}if(p==child(0,"proc")){if(eq(b,"uptime")){fmt("%lu\r\n",(unsigned long)(h.now()-started)/1000);return true;}if(eq(b,"meminfo")){fmt("Physical RAM: 32768 B\r\nKernel object: %u B\r\nFile data RAM pool: 0 B\r\nCommit page stack: %u B\r\n",(unsigned)sizeof(Kernel),(unsigned)BlockBytes);fmt("Undo pool: %u B\r\nProfile: %s\r\n",(unsigned)UndoBytes,UNOOS_ROOMY?"roomy":"compact");return true;}if(eq(b,"version")){out("UnoOS 0.1.8 armv7e-m\r\n");return true;}error("unknown proc entry");return false;}}
+bool Kernel::readFile(const char*s){int p;char b[NameBytes];if(parentOf(s,p,b)){if(p==child(0,"dev")){int pin=pinName(b,"gpio",13);if(pin>=0){fmt("%d\r\n",h.digital(pin));return true;}pin=pinName(b,"adc",5);if(pin>=0){fmt("%d\r\n",h.analog(pin));return true;}error("unknown or write-only device");return false;}if(p==child(0,"proc")){if(eq(b,"uptime")){fmt("%lu\r\n",(unsigned long)(h.now()-started)/1000);return true;}if(eq(b,"meminfo")){fmt("Physical RAM: 32768 B\r\nKernel object: %u B\r\nFile data RAM pool: 0 B\r\nCommit page stack: %u B\r\n",(unsigned)sizeof(Kernel),(unsigned)BlockBytes);fmt("Undo pool: %u B\r\nProfile: %s\r\n",(unsigned)UndoBytes,UNOOS_ROOMY?"roomy":"compact");return true;}if(eq(b,"version")){out("UnoOS 0.1.9 armv7e-m\r\n");return true;}error("unknown proc entry");return false;}}
  int i=regularFile(s);if(i<0)return false;readRange(i,0,nodes[i].length);return true;}
 int Kernel::regularFile(const char* s){int i=resolve(s);if(i<=0||nodes[i].dir){error("not a regular file");return -1;}return i;}
-void Kernel::readRange(int i,size_t a,size_t b){for(size_t j=a;j<b;j++){char c=fileByte(i,j);if(!captureOn&&c=='\n'&&(!j||fileByte(i,j-1)!='\r'))out("\r");char text[]={c,0};out(text);}}
+void Kernel::readRange(int i,size_t a,size_t b){
+ char chunk[64];size_t n=0;char prev=a?fileByte(i,a-1):0;
+ auto flush=[&]{if(n){chunk[n]=0;out(chunk);n=0;}};
+ auto put=[&](char c){chunk[n++]=c;if(n==sizeof(chunk)-1)flush();};
+ for(size_t j=a;j<b;j++){char c=fileByte(i,j);if(!captureOn&&c=='\n'&&prev!='\r')put('\r');put(c);prev=c;}
+ flush();
+}
 void Kernel::transfer(const char* src,const char* dst,bool move){
  int i=resolve(src);
  if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")||(!move&&nodes[i].dir)){error("missing or unsupported source");return;}
@@ -71,10 +77,12 @@ bool Kernel::mount(int base,bool apply){
  for(int i=start;i<total;i++)c=crcByte(c,h.loadByte(base+i));
  if(~c!=stored||h.storeSize()!=cap)return false;
  Node m[Nodes]{};int pos=base+start,end=base+total;
- for(auto& n:m){if(end-pos<Meta+(ver==1?OldBytes:2))return false;n.used=h.loadByte(pos++);n.dir=h.loadByte(pos++);n.parent=h.loadByte(pos++);for(char& x:n.name)x=char(h.loadByte(pos++));
+ for(auto& n:m){if(end-pos<Meta+(ver==1?OldBytes:2))return false;uint8_t used=h.loadByte(pos++),dir=h.loadByte(pos++),parent=h.loadByte(pos++);
+  if(used>1||dir>1||(used&&parent>=Nodes))return false;
+  n.used=used;n.dir=dir;n.parent=used?parent:0;for(char& x:n.name)x=char(h.loadByte(pos++));
   if(ver==1){n.offset=pos;while(n.length<OldBytes&&h.loadByte(pos+n.length))++n.length;if(n.used&&n.length==OldBytes)return false;pos+=OldBytes;}
   else{n.length=h.loadByte(pos++);n.length|=uint16_t(h.loadByte(pos++))<<8;n.offset=pos;if(n.length>=FileBytes||n.length>end-pos||(!n.used&&n.length))return false;for(int i=0;i<n.length;i++)if(!h.loadByte(pos+i))return false;pos+=n.length;}
-  if(n.used>1||n.dir>1||(n.used&&!memchr(n.name,0,NameBytes))||(n.used&&n.dir&&n.length))return false;
+  if((n.used&&!memchr(n.name,0,NameBytes))||(n.used&&n.dir&&n.length))return false;
  }
  if(pos!=end||m[0].used!=1||m[0].dir!=1||m[0].parent!=0)return false;
  for(int i=1;i<Nodes;i++){auto& n=m[i];if(!n.used)continue;if(!validName(n.name)||n.parent>=Nodes||!m[n.parent].used||!m[n.parent].dir)return false;for(int j=1;j<i;j++)if(m[j].used&&m[j].parent==n.parent&&eq(m[j].name,n.name))return false;int p=i,k=0;while(p&&k++<Nodes){if(p>=Nodes||!m[p].used||m[p].parent>=Nodes)return false;p=m[p].parent;}if(p)return false;}
@@ -83,10 +91,12 @@ bool Kernel::mount(int base,bool apply){
  return true;
 }
 bool Kernel::load(){
- bool a=mount(0,false),b=mount(BankBytes,false);if(!a&&!b)return false;
- // Legacy at bank 0 has no generation. A modern bank always supersedes it.
- int choice=0;if(b){if(!a||h.loadByte(4)!=3)choice=BankBytes;else{uint32_t x=0,y=0;for(int i=0;i<4;i++){x|=uint32_t(h.loadByte(11+i))<<(8*i);y|=uint32_t(h.loadByte(BankBytes+11+i))<<(8*i);}if(y!=x&&uint32_t(y-x)<0x80000000u)choice=BankBytes;}}
- return mount(choice,true);
+ // Rank candidates by small headers, then fully validate only the chosen
+ // bank. A corrupt/newer header never bypasses mount's CRC/structure checks.
+ auto modern=[&](int base){return h.storeSize()>=base+Header&&h.loadByte(base)==0xa5&&h.loadByte(base+1)=='U'&&h.loadByte(base+2)=='O'&&h.loadByte(base+3)=='F'&&h.loadByte(base+4)==3;};
+ bool a=modern(0),b=modern(BankBytes);int choice=b&&!a?BankBytes:0;
+ if(a&&b){uint32_t x=0,y=0;for(int i=0;i<4;i++){x|=uint32_t(h.loadByte(11+i))<<(8*i);y|=uint32_t(h.loadByte(BankBytes+11+i))<<(8*i);}if(y!=x&&uint32_t(y-x)<0x80000000u)choice=BankBytes;}
+ return mount(choice,true)||mount(BankBytes-choice,true);
 }
 bool Kernel::commit(int changed,const char* data,bool append){
  if(writeLocked||h.storeSize()!=2*BankBytes)return false;
@@ -98,22 +108,43 @@ bool Kernel::commit(int changed,const char* data,bool append){
  if(changed>=0&&!append&&nodes[changed].length==added&&bank>=0&&nodes[changed].offset>=Header&&nodes[changed].offset<2*BankBytes){bool same=true;for(size_t j=0;j<added;j++)if(fileByte(changed,j)!=data[j]){same=false;break;}if(same)return true;}
  int target=bank==0?BankBytes:0;uint32_t next=generation+1;
  uint8_t head[Header]={0xa5,'U','O','F',3,0,0,0,0,uint8_t(total),uint8_t(total>>8),uint8_t(next),uint8_t(next>>8),uint8_t(next>>16),uint8_t(next>>24),0};
- // Stream the serialized data. No file data array or snapshot array in RAM.
- auto emit=[&](auto put){for(int i=0;i<Nodes;i++){auto& n=nodes[i];put(n.used);put(n.dir);put(n.parent);for(char x:n.name)put(uint8_t(x));size_t len=n.used?(i==changed?old+added:n.length):0;put(uint8_t(len));put(uint8_t(len>>8));for(size_t j=0;j<len;j++)put(uint8_t(i==changed&&j>=old?data[j-old]:fileByte(i,j)));}};
- uint32_t crc=~0u;for(int i=9;i<15;i++)crc=crcByte(crc,head[i]);emit([&](uint8_t v){crc=crcByte(crc,v);});crc=~crc;for(int i=0;i<4;i++)head[5+i]=uint8_t(crc>>(8*i));
- // Erase the target header first; program it only after all payload pages.
- if(!h.eraseBlock(target))return false;
- for(int page=1;page<=4;page++){
-  int index=page==4?0:page;int offset=index*BlockBytes;if(size_t(offset)>=total)continue;
-  alignas(4) uint8_t buf[BlockBytes];memset(buf,255,sizeof(buf));if(index==0)memcpy(buf,head,Header);
-  int pos=Header;emit([&](uint8_t v){if(pos>=offset&&pos<offset+BlockBytes)buf[pos-offset]=v;pos++;});
-  if(index&&!h.eraseBlock(target+offset))return false;
-  if(!h.programBlock(target+offset,buf))return false;
- }
+ // First pass computes CRC while writing payload pages. Re-read only the
+ // first-page prefix when needed. Just one 1 KiB page buffer is used.
+ auto emit=[&](size_t limit,auto onByte){
+  size_t pos=Header;
+  auto put=[&](uint8_t v){return onByte(pos++,v)&&pos<limit;};
+  for(int i=0;i<Nodes;i++){auto& n=nodes[i];if(!put(n.used)||!put(n.dir)||!put(n.parent))return;
+   for(char x:n.name)if(!put(uint8_t(x)))return;
+   size_t length=n.used?(i==changed?old+added:n.length):0;
+   if(!put(uint8_t(length))||!put(uint8_t(length>>8)))return;
+   for(size_t j=0;j<length;j++)if(!put(uint8_t(i==changed&&j>=old?data[j-old]:fileByte(i,j))))return;
+  }
+ };
+ if(!h.eraseBlock(target))return false; // invalidate target header before payload updates
+ alignas(4) uint8_t buf[BlockBytes];memset(buf,255,sizeof(buf));
+ uint32_t crc=~0u;for(int i=9;i<15;i++)crc=crcByte(crc,head[i]);
+ bool ok=true,multi=total>BlockBytes;
+ emit(total,[&](size_t pos,uint8_t v){
+  crc=crcByte(crc,v);
+  if(!multi){buf[pos]=v;return true;}
+  if(pos<BlockBytes)return true;
+  buf[pos%BlockBytes]=v;
+  if(pos%BlockBytes==BlockBytes-1||pos+1==total){
+   int offset=int(pos/BlockBytes)*BlockBytes;
+   if(!h.eraseBlock(target+offset)||!h.programBlock(target+offset,buf)){ok=false;return false;}
+   memset(buf,255,sizeof(buf));
+  }
+  return true;
+ });
+ if(!ok)return false;
+ if(multi)emit(BlockBytes,[&](size_t pos,uint8_t v){buf[pos]=v;return true;});
+ crc=~crc;for(int i=0;i<4;i++)head[5+i]=uint8_t(crc>>(8*i));
+ memcpy(buf,head,Header);
+ if(!h.programBlock(target,buf))return false; // header page is always programmed LAST
  return mount(target,true);
 }
 bool Kernel::save(){return !writeLocked&&(bank>=0||commit());}
-void Kernel::boot(){started=h.now();bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;browserDir=0;simpleUI=true;editReset();h.output("\r\nUnoOS 0.1.8 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");showMenu();prompt();}
+void Kernel::boot(){started=h.now();bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=batching=drawPending=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;browserDir=0;simpleUI=true;editReset();h.output("\r\nUnoOS 0.1.9 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");showMenu();prompt();}
 void Kernel::prompt(){
  if(menuPage){h.output(menuPage==4?"ファイル名 > ":"選択 > ");shellCols=menuPage==4?66:72;return;}
  char b[96];path(cwd,b,sizeof(b));size_t n=strlen(b),cells=utf8::cells(b,0,n);
@@ -211,15 +242,37 @@ void Kernel::input(char c){
 }
 void Kernel::run(const char*s){if(script.active){error("script running; Ctrl+C to stop");return;}if(ed.active){error("editor active; use terminal input");return;}if(!utf8::valid(s,strlen(s))){error("invalid UTF-8 command");return;}if(strlen(s)>=LineBytes){error("line too long");return;}char b[LineBytes];strcpy(b,s);execute(b);}
 // Lexer with quote/escape support and one output redirection.
-void Kernel::execute(char*s){char tok[LineBytes+1];char*argv[16];int argc=0;size_t w=0;bool red=false,append=false;pathBuf[0]=0;commandError=false;while(*s){while(isspace((unsigned char)*s))s++;if(!*s)break;if(*s=='>'){if(red){error("multiple redirects");return;}red=true;s++;if(*s=='>'){append=true;s++;}continue;}if(*s=='|'||*s=='<'||*s=='&'||*s==';'){error("operator not supported");return;}if((red&&pathBuf[0])||(!red&&argc>=16)){error("too many arguments");return;}size_t start=w;char quote=0;while(*s){char c=*s;if(!quote&&(isspace((unsigned char)c)||strchr("><|&;",c)))break;s++;if(c=='\\'&&quote!='\''){if(!*s){error("trailing escape");return;}tok[w++]=*s++;}else if(c=='\''||c=='"'){if(!quote)quote=c;else if(quote==c)quote=0;else tok[w++]=c;}else tok[w++]=c;}if(quote){error("unterminated quote");return;}tok[w++]=0;if(red){if(!tok[start]||strlen(tok+start)>=sizeof(pathBuf)){error("invalid redirect");return;}strcpy(pathBuf,tok+start);}else argv[argc++]=tok+start;}
- if(!argc){if(red)error("missing command");return;}if(red&&!pathBuf[0]){error("missing redirect target");return;}if(script.active&&!scriptAllowed(argv[0],red))return;if(!script.active)menuPage=0;if(red){ // Only read-only output commands may be redirected.
+void Kernel::execute(char*s){
+ char* argv[16];int argc=0;char* w=s;bool red=false,append=false;pathBuf[0]=0;commandError=false;
+ auto redirect=[&](){if(red){error("multiple redirects");return false;}red=true;if(*s=='>'){append=true;s++;}return true;};
+ while(*s){
+  while(isspace((unsigned char)*s))s++;
+  if(!*s)break;
+  if(*s=='>'){s++;if(!redirect())return;continue;}
+  if(strchr("<|&;",*s)){error("operator not supported");return;}
+  if((red&&pathBuf[0])||(!red&&argc>=16)){error("too many arguments");return;}
+  char* start=w;char quote=0;
+  while(*s){char c=*s;if(!quote&&(isspace((unsigned char)c)||strchr("><|&;",c)))break;s++;
+   if(c=='\\'&&quote!='\''){if(!*s){error("trailing escape");return;}*w++=*s++;}
+   else if(c=='\''||c=='"'){if(!quote)quote=c;else if(quote==c)quote=0;else *w++=c;}
+   else *w++=c;
+  }
+  if(quote){error("unterminated quote");return;}
+  char delim=*s;if(delim)s++;*w++=0; // consume separator before writing the NUL
+  if(red){if(!*start||strlen(start)>=sizeof(pathBuf)){error("invalid redirect");return;}strcpy(pathBuf,start);}
+  else argv[argc++]=start;
+  if(!delim)break;
+  if(delim=='>'){if(!redirect())return;}
+  else if(strchr("<|&;",delim)){error("operator not supported");return;}
+ }
+ if(!argc){if(red)error("missing command");return;}if(red&&!pathBuf[0]){error("missing redirect target");return;}if(script.active&&(!scriptAllowed(argv[0],red)||!scriptExpand(argc,argv)))return;if(!script.active)menuPage=0;if(red){ // Only read-only output commands may be redirected.
  const char* allowed[]={"echo","cat","ls","pwd","uname","uptime","ps","free","df","help","adc","gpio","grep","wc","head","tail","history"};bool ok=false;for(auto x:allowed)if(eq(argv[0],x))ok=true;if(eq(argv[0],"gpio")&&argc!=2)ok=false;if(!ok){error("command cannot be redirected");return;}captureOn=true;captured=0;ed.data[0]=0;captureFull=false;}
  command(argc,argv);captureOn=false;if(red&&!commandError){if(captureFull)error("redirect output exceeds file capacity");else writeFile(pathBuf,ed.data,append);}}
 void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*s){return eq(c,s);};auto args=[&](int lo,int hi){if(ac<lo||ac>hi){error("wrong number of arguments (see help)");return false;}return true;};
  if(is("menu")){if(args(1,1)){menuPage=1;showMenu();}}
  else if(is("guide")){if(args(1,1))guide();}
  else if(is("sh")){if(args(2,2))startScript(av[1]);}
- else if(is("sleep")||is("repeat")||is("end")){scriptControl(ac,av);}
+ else if(is("sleep")||is("repeat")||is("end")||is("let")||is("if")||is("else")||is("endif")){scriptControl(ac,av);}
  else if(is("help")){if(!args(1,2))return;if(ac==1){out(
  "はじめに: menu で日本語メニューを表示します。\r\n"
  "ファイル  ls /home | cat ファイル | micro ファイル\r\n"
@@ -236,8 +289,8 @@ void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*
  "echo TEXT > FILE | echo TEXT >> FILE\r\n"
  "cp SRC DEST | mv SRC DEST | grep [-n] TEXT FILE\r\n"
  "wc FILE | head/tail [-n N] FILE\r\n"
- "sh FILE: one command per line; sleep MS; repeat N / end\r\n");}
- else if(is("uname")){if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out("UnoOS 0.1.8 armv7e-m RA4M1\r\n");}
+ "sh FILE: sleep MS; repeat N / end; let NAME = VALUE; if VALUE >= VALUE / else / endif\r\n");}
+ else if(is("uname")){if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out("UnoOS 0.1.9 armv7e-m RA4M1\r\n");}
  else if(is("uptime")){if(args(1,1))fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
  else if(is("pwd")){if(!args(1,1))return;char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}
  else if(is("cd")){if(!args(1,2))return;int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;}

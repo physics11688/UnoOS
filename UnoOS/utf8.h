@@ -13,13 +13,30 @@ inline bool printable(uint32_t c){return c>=32&&!(c>=127&&c<=159);}
 inline bool valid(const char* s,size_t n,bool multiline=false){for(size_t i=0;i<n;){uint32_t c;unsigned k;if(!decode(s+i,n-i,c,k)||(!printable(c)&&!(multiline&&(c==9||c==10||c==13))))return false;i+=k;}return true;}
 // Terminal-cell widths for Japanese and common Unicode ranges. Ambiguous width = 1.
 inline unsigned width(uint32_t c){
+ if(c<0x300)return 1;
  if((c>=0x300&&c<=0x36f)||(c>=0x3099&&c<=0x309a)||(c>=0xfe00&&c<=0xfe0f)||(c>=0xe0100&&c<=0xe01ef))return 0;
  if((c>=0x1100&&c<=0x115f)||c==0x2329||c==0x232a||(c>=0x2e80&&c<=0xa4cf&&c!=0x303f)||(c>=0xac00&&c<=0xd7a3)||(c>=0xf900&&c<=0xfaff)||(c>=0xfe10&&c<=0xfe19)||(c>=0xfe30&&c<=0xfe6f)||(c>=0xff01&&c<=0xff60)||(c>=0xffe0&&c<=0xffe6)||(c>=0x1f300&&c<=0x1faff)||(c>=0x20000&&c<=0x3fffd))return 2;
  return 1;
 }
 inline size_t next(const char*s,size_t n,size_t p){if(p>=n)return n;uint32_t c;unsigned k;if(!decode(s+p,n-p,c,k))return p+1;p+=k;if(c==10||c==13)return p;while(p<n&&decode(s+p,n-p,c,k)&&width(c)==0)p+=k;return p;}
-inline size_t prev(const char*s,size_t n,size_t p){size_t a=0;while(a<p){size_t b=next(s,n,a);if(b>=p)return a;a=b;}return 0;}
-inline size_t floorBoundary(const char*s,size_t n,size_t p){size_t a=0;while(a<p){size_t b=next(s,n,a);if(b>p)return a;a=b;}return a;}
+// A valid scalar has at most three continuation bytes. Walk only the
+// containing scalar and contiguous combining suffix, not the whole buffer.
+inline size_t scalarStart(const char*s,size_t n,size_t p){
+ if(p>=n)return n;
+ size_t a=p;while(a&&p-a<3&&((unsigned char)s[a]&0xc0)==0x80)--a;
+ uint32_t c;unsigned k;return decode(s+a,n-a,c,k)&&p-a<k?a:p;
+}
+inline size_t floorBoundary(const char*s,size_t n,size_t p){
+ if(p>=n)return n;
+ size_t a=scalarStart(s,n,p);uint32_t c;unsigned k;
+ if(!decode(s+a,n-a,c,k)||width(c)!=0)return a;
+ while(a){size_t b=scalarStart(s,n,a-1);
+  if(!decode(s+b,n-b,c,k)||b+k!=a||c==10||c==13)break;
+  a=b;if(width(c)!=0)break;
+ }
+ return a;
+}
+inline size_t prev(const char*s,size_t n,size_t p){if(p>n)p=n;return p?floorBoundary(s,n,p-1):0;}
 inline size_t ceilBoundary(const char*s,size_t n,size_t p){size_t a=floorBoundary(s,n,p);return a==p?a:next(s,n,a);}
 inline size_t cells(const char*s,size_t a,size_t b){size_t v=0;while(a<b){uint32_t c;unsigned k;if(!decode(s+a,b-a,c,k)){++a;++v;}else{v+=width(c);a+=k;}}return v;}
 inline size_t atCell(const char*s,size_t a,size_t b,size_t col){size_t v=0;while(a<b){size_t q=next(s,b,a),w=cells(s,a,q);if(v+w>col)break;v+=w;a=q;}return a;}
