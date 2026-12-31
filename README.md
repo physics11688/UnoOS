@@ -100,7 +100,7 @@ matrix.show("HELLO")
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 6691737bc013257c0db41afb617e4eac98ce1d26
+git -C ../UnoPython checkout 9ba249c21f390b21a148d9678f98e06d5737effc
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
 git -C ../KakisuteApp checkout 428ea9b6643ec2213660a94d5547fb9410682161
 python3 tools/build_app.py
