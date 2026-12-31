@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 569705e420f24dfc86eb11661c9ad92298291682
+git -C ../UnoPython checkout 7649809d9ce23b5b580b4a4b3b670a977d8de39b
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -24,7 +24,7 @@ git -C ../UnoPython checkout 569705e420f24dfc86eb11661c9ad92298291682
 - **置き場所**: ホームディレクトリの下ならどこでも構いません（日本語のユーザー名や長いパスにも対応）。
 - **macOS（M1以降）**: Rosettaが必要です。まだなければ `softwareupdate --install-rosetta` を実行します。
 
-`--port auto` を外すとビルドだけ行います。`--profile wifi` / `--profile ble` で無線を片方に絞れます。`--direct-radio` は最小サイズの実験版です。
+`--port auto` を外すとビルドだけ行います。`--profile wifi` / `--profile ble` で無線を片方に絞れます。`--official-radio` を付けると、Arduinoの公式無線ライブラリを使う大きい版になります。
 
 **UnoPython単体版からの書き換え**：`:save` したプログラムは引き継がれません。同じデータFlashを使うため、UnoOSは中身を守って読み取り専用で起動します。元のコードがPCにあることを確かめてから `format YES` で初期化してください。
 
@@ -66,9 +66,10 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 
 | | プログラムFlash | 静的RAM |
 |---|---:|---:|
-| 統合版 | 206,788 B | 19,272 B |
+| 標準 | 175,796 B | 16,796 B |
+| 公式無線ライブラリ版（`--official-radio`） | 203,812 B | 19,276 B |
 
-GCC 13.2.1とRenesas Core 1.6.0のソースを使った手元のリンク結果です。公式ツールチェーンでは静的RAMが約2 KB大きくなります（1つ前の版の実測: 209,056 B / 21,240 B）。残りをスタックとヒープで共有します。
+GCC 13.2.1とRenesas Core 1.6.0のソースを使った手元のリンク結果です。公式ツールチェーンでは静的RAMが約2 KB大きくなります。残りをスタックとヒープで共有します。
 
 **実機では未確認です。** Ctrl+C、保存、無線、長時間動作はPC上の模擬ボードでのテストだけです。
 

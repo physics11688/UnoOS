@@ -71,7 +71,7 @@ def make_firmware(unopython, out):
              + "".join(f"  https://github.com/physics11688/{name}/tree/{commit}\n" for name, commit in commits.items())
              + f"  https://github.com/arduino/ArduinoCore-renesas/tree/{core.name}\n"]
     parts += license_texts(core, [("Arduino Core for Renesas", ".")])
-    parts += license_texts(toolchain / "user/libraries", [("Servo", "Servo"), ("ArduinoBLE", "ArduinoBLE")])
+    parts += license_texts(toolchain / "user/libraries", [("Servo", "Servo")])
     (out / "licenses.txt").write_text("\n\n".join(parts), encoding="utf-8")
 
 

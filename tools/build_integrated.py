@@ -4,7 +4,7 @@
 The sources of both checkouts are copied into build/UnoOSPython, then compiled
 with UnoPython's own build tool (same pinned toolchain and compact settings).
 Options that are not listed here are passed on to it, for example --port auto,
---profile wifi or --direct-radio.
+--profile wifi or --official-radio.
 """
 import argparse
 from pathlib import Path
