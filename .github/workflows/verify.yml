@@ -34,6 +34,18 @@ jobs:
       - run: git clone -q --depth 1 -b v1.30.0 https://github.com/micropython/micropython.git deps/micropython
       - run: sudo apt-get update -q && sudo apt-get install -yq libffi-dev pkg-config
       - run: make test-micropython MICROPYTHON=deps/micropython
+      # The editor's own code against it: run, stop, save, wireless link.
+      - uses: actions/checkout@v4
+        with:
+          repository: physics11688/KakisuteApp
+          ref: a4d71ab78be286e999399827506387c3ffb95de0
+          path: deps/KakisuteApp
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.x"
+          cache: false
+      - run: python3 tests/mpy_with_editor.py build/micropython-host/unoos-host deps/KakisuteApp
   board:
     runs-on: ubuntu-latest
     steps:

@@ -1,6 +1,16 @@
-<p align="center"><img src="docs/images/hero.svg" alt="UnoOS：パソコンでPythonを書くと、USBでつないだArduinoが動く" width="960"></p>
+<p align="center"><img src="docs/images/hero.svg" alt="UnoOS：パソコンでPythonを書くと、USBでつないだボードが動く" width="960"></p>
 
-**UnoOSは、Arduino UNO R4 WiFi を Python で動かすためのセットです。** エディタ、Python、ボード用のOSがひとつにまとまっています。
+**UnoOSは、マイコンボードを Python で動かすためのセットです。** エディタ、Python、ボード用のOSがひとつにまとまっています。
+
+| 使えるボード | 無線 | 同時に動かす | 保存できる量 |
+|---|:-:|:-:|---|
+| Arduino UNO R4 WiFi | ○ | − | 約3.3 KB |
+| Raspberry Pi Pico | − | ○ | 約1.4 MB |
+| Raspberry Pi Pico W | ○ | ○ | 約0.8 MB |
+| ESP32 Dev Module | ○ | ○ | 約2 MB |
+| ESP32-S3 | ○ | ○ | 約2 MB以上 |
+
+PicoとESP32でできることと配線の番号は、[PicoとESP32で使う](docs/boards.md)にまとめています。
 
 > 🧪 **開発中です。** 動作はパソコン上の試験で確かめていますが、実際のボードではまだ確認していません。
 
@@ -9,7 +19,7 @@
 <p align="center"><img src="docs/images/steps.svg" alt="1 USBでつなぐ、2 書き込む、3 実行を押す" width="960"></p>
 
 1. [Releases](https://github.com/physics11688/UnoOS/releases) から、自分のパソコン用のファイルをダウンロードして展開します（最初の公開版は準備中です）。
-2. **UnoOS** を開き、Arduino UNO R4 WiFi をUSBでつなぎます。
+2. **UnoOS** を開き、ボードをUSBでつなぎます。画面の上の **ボード** で、つないだボードの名前を選びます。初めて使うPicoは、**BOOTSEL** ボタンを押したままつなぎます。
 3. **⚡ 書き込み・Wi-Fi** → **書き込む** を押します。最初の1回だけです。
 4. **▶ 実行** を押すと、プログラムが動きます。
 
@@ -22,7 +32,7 @@
 Arduino IDEやPythonのインストールは要りません。
 
 > [!WARNING]
-> 書き込むと、今ボードに入っているスケッチは置き換わります。
+> 書き込むと、今ボードに入っているプログラムは置き換わります。
 
 ## ✨ できること
 
@@ -32,8 +42,9 @@ Arduino IDEやPythonのインストールは要りません。
 |---|---|
 | 💡 **まちがいを直せる** | エラーの行、原因、直し方、正しい例を日本語で表示。押すだけで直せるボタンも出ます |
 | ⌨️ **候補から選べる** | `Pin(` と打つと、使えるピン番号が説明つきで出ます。`import` は自動で入ります |
+| 🔀 **同時に動かせる** | PicoとESP32では、LEDを点滅させながらボタンを見る、といった並行プログラミングができます |
 | 📖 **サンプルつき** | LED、ボタン、サーボ、センサー、Wi-Fi。選んで実行するだけ |
-| 🎨 **LEDに絵と文字** | 基板のLEDに出す絵を、画面でクリックして描けます。文字も流せます |
+| 🎨 **LEDに絵と文字** | （UNO）基板のLEDに出す絵を、画面でクリックして描けます。文字も流せます |
 | 🎵 **部品をすぐ使える** | メロディー、カラーLEDテープ、温度・湿度、距離、Wi-Fiで合う時計 |
 | ⬆️ **ひとりで動く** | 「ボードに保存」すると、次から電源を入れるだけで動きます |
 | 📶 **Wi-Fiを登録** | 一度登録すれば `wifi.connect()` だけ。プログラムにパスワードを書きません |
@@ -42,7 +53,7 @@ Arduino IDEやPythonのインストールは要りません。
 
 ## 🐍 最初のプログラム
 
-基板のLEDが点滅します。配線は要りません。
+基板のLEDが点滅します。配線は要りません。UNO以外のボードでは、選んだボードに合ったプログラムが最初から入っています。
 
 ```python
 from machine import Pin
@@ -54,7 +65,7 @@ while True:
     sleep_ms(500)
 ```
 
-基板のLEDに文字も出せます。
+UNOなら、基板のLEDに文字も出せます。
 
 ```python
 import matrix
@@ -82,7 +93,7 @@ matrix.show("HELLO")
 
 <p align="center"><img src="docs/images/inside.svg" alt="エディタがプログラムをUSBで送り、ボードの中のUnoPythonとUnoOSが動かす" width="960"></p>
 
-小さなボードなので、大きさに限りがあります。
+UNOは小さなボードなので、大きさに限りがあります。PicoとESP32では、もっと大きなプログラムを動かせます（1つ16,000バイトまで）。
 
 | | 上限 |
 |---|---|
@@ -98,13 +109,17 @@ matrix.show("HELLO")
 |---|---|
 | ボードが見つからない | データ通信ができるUSBケーブルに替える。別のUSB端子に挿す |
 | 使用中と出る | Arduino IDEのシリアルモニタを閉じる |
-| 書き込みが始まらない | 基板のリセットボタンを素早く2回押して、もう一度 |
+| ESP32が見つからない | 基板のUSBチップ（CP2102やCH340）のドライバーをパソコンに入れる |
+| 書き込みが始まらない（UNO） | 基板のリセットボタンを素早く2回押して、もう一度 |
+| 書き込みが始まらない（Pico） | USBを抜き、BOOTSELボタンを押したままつなぐ |
+| 書き込みが始まらない（ESP32） | BOOTボタンを押したままRST（EN）ボタンを1回押し、BOOTを離す |
 | 保存できないと出る | 「書き込み・Wi-Fi」→「うまく保存できないとき」で初期化する（保存したファイルは消えます） |
 | 無線でつながらない | ボードと同じWi-Fiか確かめる。Wi-Fiの設定によっては、機器どうしの通信が止められています（学校などに多い）。ボードのアドレスが変わったときは、USBでつないで登録し直す |
 | Wi-Fiにつながらない | 2.4GHzのWi-Fiか、名前とパスワードが正しいか確かめる |
 
 ## 📚 もっと知る
 
+- [PicoとESP32で使う](docs/boards.md)
 - [ボードの中の使い方と保存のしくみ](docs/reference.md)
 - [統合版のビルドと使い方の違い](docs/integrated.md)
 - [UnoPython](https://github.com/physics11688/UnoPython)（ボードの上のPython）
@@ -119,9 +134,11 @@ matrix.show("HELLO")
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
 git -C ../UnoPython checkout 321d8dec76cb29221f5f8b97b6035e1c7618969d
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
-git -C ../KakisuteApp checkout ceacb7a209da66b54180027f84815001b5ce7c69
+git -C ../KakisuteApp checkout a4d71ab78be286e999399827506387c3ffb95de0
 python3 tools/build_app.py
 ```
+
+これで作ると、書き込めるのはArduinoだけです。PicoとESP32のファームウェアは `tools/build_micropython.py` で作り、`--boards build/boards` を付けて入れます（[くわしく](docs/boards.md#自分でビルドする)）。
 
 Windowsでは最後の行を `py tools/build_app.py` にします。結果は `build/app` に入ります。`v` で始まるタグをpushすると、GitHub Actionsが配布ファイルを作り、下書きのリリースに入れます。
 

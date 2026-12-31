@@ -7,6 +7,7 @@ build/app. The firmware is the same for every PC, so it can be made once
 build_integrated.py needs.
 """
 import argparse
+import gzip
 import json
 import os
 from pathlib import Path
@@ -24,7 +25,8 @@ TARGETS = {"windows": ["windows/amd64"], "macos": ["darwin/arm64", "darwin/amd64
 FIRST_STEPS = """UnoOS
 
 1. {start}
-2. Arduino UNO R4 WiFi をUSBケーブルでつなぎます。
+2. ボードをUSBケーブルでつなぎ、画面の「ボード」で名前を選びます。
+   （Arduino UNO R4 WiFi / Raspberry Pi Pico / Pico W / ESP32 Dev Module / ESP32-S3）
 3. 「書き込み・Wi-Fi」を押して「書き込む」を選びます（最初に1回だけ）。
 4. 「実行」を押すとプログラムが動きます。「サンプル」もあります。
 
@@ -76,6 +78,22 @@ def make_firmware(unopython, out):
     parts += license_texts(core, [("Arduino Core for Renesas", ".")])
     parts += license_texts(toolchain / "user/libraries", [("Servo", "Servo")])
     (out / "licenses.txt").write_text("\n\n".join(parts), encoding="utf-8")
+
+
+def add_boards(folder, bundle):
+    """The Pico and ESP32 firmware of build_micropython.py, compressed for the editor."""
+    target = bundle / "boards"
+    shutil.rmtree(target, ignore_errors=True)  # made by an earlier run of this function
+    target.mkdir(parents=True)
+    names = ("pico.uf2", "pico-w.uf2", "esp32.bin", "esp32-s3.bin")
+    for name in names:
+        data = (folder / f"unoos-{name}").read_bytes()
+        (target / f"unoos-{name}.gz").write_bytes(gzip.compress(data, 9, mtime=0))
+    parts = ["The firmware for Raspberry Pi Pico and ESP32 boards is UnoOS inside MicroPython.\n"]
+    for name in names:
+        board = name.split(".")[0]
+        parts.append(f"########## {board} ##########\n\n" + (folder / f"licenses-{board}.txt").read_text(encoding="utf-8"))
+    return "\n\n".join(parts)
 
 
 def go(kakisute, *args, **env):
@@ -174,6 +192,7 @@ def main():
     parser.add_argument("--unopython", type=Path, default=ROOT.parent / "UnoPython")
     parser.add_argument("--kakisute", type=Path, default=ROOT.parent / "KakisuteApp")
     parser.add_argument("--firmware", type=Path, help="reuse the folder made by --firmware-only")
+    parser.add_argument("--boards", type=Path, help="folder with the results of build_micropython.py for all four boards")
     parser.add_argument("--firmware-only", action="store_true")
     args = parser.parse_args()
     unknown = set(args.targets) - set(TARGETS)
@@ -194,6 +213,10 @@ def main():
         shutil.copyfile(firmware / name, bundle / name)
     shutil.copyfile(ROOT / "docs/images/icon.svg", bundle / "icon.svg")
     licenses = "\n\n".join([(firmware / "licenses.txt").read_text(encoding="utf-8"), *editor_licenses(kakisute)])
+    if args.boards:
+        licenses += "\n\n" + add_boards(args.boards.resolve(), bundle)
+    else:
+        print("Note: without --boards the editor can write only the Arduino firmware.")
     (bundle / "licenses.txt").write_text(licenses, encoding="utf-8")
     with tempfile.TemporaryDirectory() as temporary:
         for name in args.targets or TARGETS:

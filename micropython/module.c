@@ -284,7 +284,9 @@ bool up_execute(const char *source, size_t n, bool interactive, char *error, siz
             RESERVE = NULL;
             up_reset();
             size_t used = strlen(error);
-            snprintf(error + used, capacity - used, "; variables cleared");
+            room_t room = { error + used, capacity - used - 1 };
+            into(&room, "; variables cleared", 19);
+            *room.at = 0;
         }
     }
     return ok;

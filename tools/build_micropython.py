@@ -34,6 +34,66 @@ def make(micropython, port, *arguments):
     subprocess.run(["make", "-C", str(micropython / port), f"-j{os.cpu_count()}", *map(str, arguments)], check=True, env=clean)
 
 
+# What each port links besides MicroPython itself.
+PARTS = {"pico": ("pico-sdk", "tinyusb", "micropython-lib"),
+         "pico-w": ("pico-sdk", "tinyusb", "micropython-lib", "cyw43-driver", "lwip", "mbedtls", "btstack"),
+         "esp32": ("micropython-lib",), "esp32-s3": ("micropython-lib", "tinyusb")}
+
+
+BSD = """Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+-  Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+-  Redistributions in binary form must reproduce the above copyright notice, this
+   list of conditions and the following disclaimer in the documentation and/or
+   other materials provided with the distribution.
+-  Neither the name of ARM nor the names of its contributors may be used to
+   endorse or promote products derived from this software without specific prior
+   written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS
+OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."""
+
+
+def file_systems(source):
+    """These two carry their license in the source files."""
+    for name, file, more in (("littlefs", "lfs2.c", BSD), ("oofatfs", "ff.c", "")):
+        comments = re.findall(r"/\*.*?\*/", (source / "lib" / name / file).read_text(encoding="utf-8", errors="replace"), re.S)
+        notice = next((c for c in comments if "Copyright" in c), None)
+        if not notice:
+            raise SystemExit(f"no license in {file}")
+        yield f"===== {name} =====\n\n{notice}\n\n{more}\n"
+
+
+def license_text(source, name):
+    """Every license of the parts in this firmware, equal texts once."""
+    folders = [("MicroPython " + MICROPYTHON, source, "*")] + [(part, source / "lib" / part, "*") for part in PARTS[name]]
+    if name.startswith("esp32"):
+        idf = Path(os.environ["IDF_PATH"])
+        folders += [("ESP-IDF", idf, "*"), ("ESP-IDF", idf / "components", "*/*"), ("ESP-IDF", idf / "components", "*/*/*")]
+    seen, result = set(), list(file_systems(source))
+    for title, folder, pattern in folders:
+        files = [p for p in sorted(folder.glob(pattern)) if p.is_file() and p.name.upper().startswith(("LICENSE", "COPYING"))]
+        if not files and pattern == "*":
+            raise SystemExit(f"no license file for {title} in {folder}")
+        for path in files:
+            text = path.read_text(encoding="utf-8", errors="replace").strip()
+            if text not in seen:
+                seen.add(text)
+                where = path.parent.relative_to(folder)
+                result.append(f"===== {title}{'' if str(where) == '.' else ' ' + where.as_posix()} =====\n\n{text}\n")
+    return "\n\n".join(result)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--micropython", type=Path, required=True, help=f"MicroPython checkout, {MICROPYTHON}")
@@ -64,6 +124,8 @@ def main():
         make(source, f"ports/{port}", *options)
         target = out / f"unoos-{name}{Path(file).suffix}"
         shutil.copyfile(build / file, target)
+        if name in PARTS:
+            (out / f"licenses-{name}.txt").write_text(license_text(source, name), encoding="utf-8")
         print(f"Built: {target} ({target.stat().st_size:,} bytes)")
 
 

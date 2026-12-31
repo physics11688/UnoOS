@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   UNOPYTHON: 321d8dec76cb29221f5f8b97b6035e1c7618969d
-  KAKISUTE: ceacb7a209da66b54180027f84815001b5ce7c69
+  KAKISUTE: a4d71ab78be286e999399827506387c3ffb95de0
 jobs:
   firmware:
     runs-on: ubuntu-latest
@@ -83,7 +83,7 @@ jobs:
           if-no-files-found: error
   # On a Mac, because the macOS app has to be signed there.
   app:
-    needs: firmware
+    needs: [firmware, pico, esp32]
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -104,7 +104,12 @@ jobs:
         with:
           name: firmware
           path: build/firmware-for-app
-      - run: python3 tools/build_app.py --kakisute deps/KakisuteApp --firmware build/firmware-for-app
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: boards-*
+          merge-multiple: true
+          path: build/boards
+      - run: python3 tools/build_app.py --kakisute deps/KakisuteApp --firmware build/firmware-for-app --boards build/boards
       - name: Check the macOS app
         run: |
           codesign --verify --strict build/app/macos/UnoOS.app
