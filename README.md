@@ -119,7 +119,7 @@ matrix.show("HELLO")
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
 git -C ../UnoPython checkout 321d8dec76cb29221f5f8b97b6035e1c7618969d
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
-git -C ../KakisuteApp checkout a3fb9da1ed5aba88607c37d6fba2819260a42604
+git -C ../KakisuteApp checkout ceacb7a209da66b54180027f84815001b5ce7c69
 python3 tools/build_app.py
 ```
 

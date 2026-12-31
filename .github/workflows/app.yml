@@ -8,7 +8,7 @@ permissions:
   contents: read
 env:
   UNOPYTHON: 321d8dec76cb29221f5f8b97b6035e1c7618969d
-  KAKISUTE: a3fb9da1ed5aba88607c37d6fba2819260a42604
+  KAKISUTE: ceacb7a209da66b54180027f84815001b5ce7c69
 jobs:
   firmware:
     runs-on: ubuntu-latest
