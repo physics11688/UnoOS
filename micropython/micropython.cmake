@@ -17,7 +17,9 @@ target_compile_definitions(usermod_unoos INTERFACE UNOOS_FILES=1)
 # Let the editor start a Pico's boot program over USB, without the button; the
 # ESP32-S3 can do that anyway.
 if(DEFINED ENV{UNOOS_EMULATOR})
-    target_compile_definitions(usermod_unoos INTERFACE MICROPY_HW_ENABLE_USBDEV=0 MICROPY_HW_ESP_USB_SERIAL_JTAG=0)
+    target_compile_definitions(usermod_unoos INTERFACE MICROPY_HW_ENABLE_USBDEV=0 MICROPY_HW_ESP_USB_SERIAL_JTAG=0 UNOOS_EMULATOR=1)
+    # QEMU has no analog converter: the start-up code would wait for it forever.
+    target_link_options(usermod_unoos INTERFACE -Wl,--wrap=adc_calc_hw_calibration_code)
 elseif(NOT DEFINED IDF_TARGET)
     target_compile_definitions(usermod_unoos INTERFACE MICROPY_HW_USB_CDC_1200BPS_TOUCH=1)
 endif()

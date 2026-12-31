@@ -4,12 +4,12 @@
     python3 tests/mpy_qemu.py esp32|esp32-s3 build/boards/unoos-esp32.bin
 
 The emulator has no radio and no USB: the wireless parts stay untested here, and the
-ESP32-S3 needs a build without USB ("esp32-s3-emulator" in build_micropython.py).
+ESP32-S3 needs a build without USB and without the calibration of the analog
+converter ("esp32-s3-emulator" in build_micropython.py).
 """
 import os
 import pty
 import re
-import signal
 import subprocess
 import sys
 import tempfile
@@ -20,27 +20,12 @@ import test_micropython as host
 
 MACHINES = {"esp32": ("esp32", 0x1000, 4), "esp32-s3": ("esp32s3", 0, 8)}
 
-# The emulated S3 has no analog converter, and the start-up code waits for it forever.
-# A debugger steps over that one function; the firmware itself stays unchanged.
-SKIP = {"esp32-s3": """set pagination off
-target remote :1234
-hbreak adc_hw_calibration
-commands
-silent
-return
-continue
-end
-continue
-info threads
-thread apply all bt 12
-"""}
-
 
 class Emulator(host.Board):
     def __init__(self, name, flash):
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            os.execvp("qemu-system-xtensa", ["qemu-system-xtensa", "-nographic", "-gdb", "tcp::1234", *(["-S"] if name in SKIP else []), "-monitor", "none", "-serial", "stdio",
+            os.execvp("qemu-system-xtensa", ["qemu-system-xtensa", "-nographic", "-gdb", "tcp::1234", "-monitor", "none", "-serial", "stdio",
                                              "-machine", MACHINES[name][0], "-drive", f"file={flash},if=mtd,format=raw",
                                              "-global", f"driver=timer.{MACHINES[name][0]}.timg,property=wdt_disable,value=true"])
         tty.setraw(self.fd)
@@ -55,30 +40,17 @@ def main(name, image):
     with open(flash, "wb") as f:
         f.write(data.ljust(size << 20, b"\xff"))
     b = Emulator(name, flash)
-    debugger = None
     build = "micropython-" + os.path.basename(image)[len("unoos-"):-len(".bin")]
     elf = os.path.join(host.HERE, "../build", build, "micropython.elf")
-    if name in SKIP:
-        script = os.path.join(os.path.dirname(flash), "skip.gdb")
-        with open(script, "w") as f:
-            f.write(SKIP[name])
-        debugger = subprocess.Popen([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-x", script, elf],
-                                    stdin=subprocess.DEVNULL)
     try:
         use(b)
     except SystemExit:
         trace = re.findall(rb"(0x4[0-9a-f]{7}):0x3", b.seen)
         if trace:  # it crashed: name the functions
             subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-addr2line", "-pfiaC", "-e", elf, *(a.decode() for a in trace[:24])])
-        if debugger:  # show where it hangs
-            debugger.send_signal(signal.SIGINT)
-            debugger.wait(30)
-        else:
-            subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-ex", "target remote :1234", "-ex", "thread apply all bt 20", elf], timeout=60)
+        # Show where it hangs.
+        subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-ex", "target remote :1234", "-ex", "thread apply all bt 20", elf], timeout=60)
         raise
-    finally:
-        if debugger and debugger.poll() is None:
-            debugger.kill()
     print(f"{host.checks} checks in the emulator passed")
 
 
@@ -89,9 +61,9 @@ def use(b):
     b.shell("echo hello > /home/note.txt", "", 20)
     b.shell("cat /home/note.txt", "hello", 20)
     b.type("python\r", ">>> ", 20)
-    slowest = 0
+    slowest = (0, "")
     # Several rounds, as a fault with threads may show only now and then.
-    for code, wanted in 5 * (
+    for code, wanted in 15 * (
         ("print(1 + 1)", "2"),
         ("import asyncio\nasync def f(n):\n    await asyncio.sleep_ms(20)\n    print('task', n)\nasync def main():\n    await asyncio.gather(f(1), f(2))\nasyncio.run(main())", "task 2"),
         ("import _thread, time\ndef f():\n    time.sleep_ms(50)\n    print('thread')\n_thread.start_new_thread(f, ())\nprint('main')", "thread"),
@@ -100,9 +72,9 @@ def use(b):
     ):
         start = time.time()
         status, out = host.paste(b, code, wait=30)
-        slowest = max(slowest, time.time() - start)
+        slowest = max(slowest, (round(time.time() - start, 1), code[:40]))
         host.check(status == "OK" and wanted in out, out)
-    print(f"slowest program: {slowest:.1f} s")
+    print(f"slowest program: {slowest}")
     status, out = host.paste(b, "x = 1\nprint(y)")
     host.check(status == "ERROR" and "line 2" in out, out)
     # Stop an endless program, and everything it started.

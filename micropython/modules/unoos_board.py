@@ -38,30 +38,40 @@ class Threads:
 
     def __init__(self, real):
         self.real = real
-        self.active = self.generation = 0
+        self.generation = 0
+        self.forget()
 
     def __getattr__(self, name):
         return getattr(self.real, name)
 
     def start_new_thread(self, function, args, kwargs=None):
         generation = self.generation
+        lock = self.lock
+
+        def count(change):
+            # The Pico's threads really run at the same time: += alone could lose a
+            # thread, and the program would never end.
+            with lock:
+                # A thread of a program that was stopped does not count any more.
+                if generation == self.generation:
+                    self.active += change
 
         def run(*a, **k):
             try:
                 function(*a, **k)
             finally:
-                # A thread of a program that was stopped does not count any more.
-                if generation == self.generation:
-                    self.active -= 1
+                count(-1)
 
-        self.active += 1
+        count(1)
         try:
             return self.real.start_new_thread(run, args, kwargs or {})
         except:
-            self.active -= 1
+            count(-1)
             raise
 
     def forget(self):
+        # A new lock, as a stopped thread may still hold the old one.
+        self.lock = self.real.allocate_lock()
         self.generation += 1
         self.active = 0
 

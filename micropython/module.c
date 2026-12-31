@@ -292,6 +292,12 @@ bool up_execute(const char *source, size_t n, bool interactive, char *error, siz
     return ok;
 }
 
+#ifdef UNOOS_EMULATOR
+#include "esp_private/adc_share_hw_ctrl.h"
+void __wrap_adc_calc_hw_calibration_code(adc_unit_t unit, adc_atten_t atten) {
+}
+#endif
+
 static mp_obj_t boot(mp_obj_t board) {
     BOARD = board;
     SERVER = CLIENT = MP_OBJ_NULL;
