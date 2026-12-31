@@ -40,8 +40,8 @@ def main(name, image):
     b.expect("選択 > ", 60)
     b.type("0\r", "root@uno:", 20)
     print(b.type("uname -a\r", None, 20), b.type("free\r", None, 20), b.type("df\r", None, 20))
-    b.shell("echo hello > note.txt", "", 20)
-    b.shell("cat note.txt", "hello", 20)
+    b.shell("echo hello > /home/note.txt", "", 20)
+    b.shell("cat /home/note.txt", "hello", 20)
     b.type("python\r", ">>> ", 20)
     for code, wanted in (
         ("print(1 + 1)", "2"),
