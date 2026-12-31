@@ -9,7 +9,7 @@ namespace uno {
 #define UNOOS_ROOMY 0
 #endif
 constexpr int Nodes=24, FileBytes=1024, BankBytes=4096, BlockBytes=1024,
-              UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, Tasks=8, LineBytes=192;
+              UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, Tasks=8, LineBytes=192, HistoryBytes=256;
 static_assert(FileBytes<=65535 && BankBytes<=65535 && UndoBytes<=65535,"16-bit buffer indexes");
 struct HAL {
   virtual uint32_t now()=0;
@@ -35,7 +35,10 @@ class Kernel {
   Task tasks[Tasks]{};
   uint8_t cwd=0, nextPid=2;
   uint32_t started=0;
-  char line[LineBytes]{}; uint16_t len=0; bool overflow=false, sawCR=false; utf8::Input shellUtf;
+  char line[LineBytes]{}, history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
+  uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[8]{};
+  bool overflow=false, sawCR=false; utf8::Input shellUtf;
+  void shellDraw(); void remember(); void recall(bool); void complete();
   char pathBuf[96]{}; uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
   void out(const char*); void fmt(const char*,...); void error(const char*);
   int child(int,const char*) const; int resolve(const char*) const;
@@ -44,13 +47,14 @@ class Kernel {
   bool setFile(int,const char*,bool); bool commit(int=-1,const char* = "",bool=false);
   bool mount(int,bool); bool blankStorage();
   void initFS(); void path(int,char*,size_t) const; bool writeFile(const char*,const char*,bool);
-  bool readFile(const char*); bool deviceWrite(const char*,const char*);
+  bool readFile(const char*); int regularFile(const char*); void readRange(int,size_t,size_t);
+  void transfer(const char*,const char*,bool); bool deviceWrite(const char*,const char*);
   bool save(); bool load(); 
   struct EditState { uint16_t offset, at, removed, inserted, before, after; };
   struct Editor {
     bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false;
     utf8::Input utf; uint8_t esc=0, mode=0; char seq[12]{}; size_t seqLen=0;
-    uint16_t pos=0, size=0, top=0, left=0, anchor=0;
+    uint16_t pos=0, size=0, top=0, left=0, anchor=0, goalCol=0xffff;
     char data[FileBytes]{}, cut[FileBytes]{};
     char query[64]{}; uint16_t queryLen=0, cutSize=0;
     EditState history[UndoSteps]{}; char undo[UndoBytes]{};

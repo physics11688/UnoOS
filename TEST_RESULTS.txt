@@ -1,21 +1,48 @@
-UnoOS v0.1.6 host tests (x86-64 GCC; NOT Arduino hardware)
+UnoOS v0.1.7 host tests (x86-64 GCC; NOT Arduino hardware)
 g++ (Debian 14.2.0-19) 14.2.0
-Optimized build:
+
+Optimized compact build (-O2 -Wall -Wextra -Werror):
 PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
 PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
+PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
+PASS: 4098 interrupted cp/mv erase/program boundaries
+PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
+PASS: editor go-to-line, document boundaries, sticky Japanese visual column
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4008 bytes
+Host sizeof(Kernel): 4288 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
-ASan / UBSan:
+
+ASan / UBSan (compact, detect_leaks=0: runner does not support LeakSanitizer under ptrace):
 PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
 PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
+PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
+PASS: 4098 interrupted cp/mv erase/program boundaries
+PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
+PASS: editor go-to-line, document boundaries, sticky Japanese visual column
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4008 bytes
+Host sizeof(Kernel): 4288 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
-Host -Os function stack estimates: commit 1232 B; mount 912 B
+
+Optimized roomy profile (UNOOS_ROOMY=1):
+PASS: UTF-8 Japanese input, paths, wide columns, vertical movement, search, undo/redo, selection, combining kana, malformed input, atomic capacity, EEPROM restore
+PASS: 4097 interrupted erase/program boundaries, previous bank retained, no-op save, explicit format
+PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery
+PASS: 4098 interrupted cp/mv erase/program boundaries
+PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
+PASS: editor go-to-line, document boundaries, sticky Japanese visual column
+PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
+PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
+PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
+Host sizeof(Kernel): 5824 bytes
+PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
+PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
+
+Simulator smoke: PASS: cp, mv, cat, wc, reboot and persistent snapshot within process.
+Host -Os function stack estimates: commit 1232 B; mount 912 B; transfer 144 B.
+Arduino CLI/board build, physical Flash power loss and actual board RAM use: NOT TESTED.

@@ -1,0 +1,12 @@
+/test_uno
+/test_uno.exe
+/test_san
+/test_san.exe
+/test_roomy
+/test_roomy.exe
+/uno_sim
+/uno_sim.exe
+/build-metrics/
+/optimized.log
+/sanitized.log
+/roomy.log

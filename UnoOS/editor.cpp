@@ -42,9 +42,9 @@ void Kernel::editDraw(const char* status){
  for(size_t i=0;i<Height;++i){h.output("\x1b[2K");if(exists){if(!ed.nano)fmt("\x1b[90m%3u \x1b[0m",unsigned(ed.top+i+1));size_t end=editEnd(p);if(utf8::cells(ed.data,p,end)>ed.left){Syntax lang=ed.nano?Plain:syntax(pathBuf);size_t tokenEnd=0;uint8_t color=0;
       size_t j=p,cell=0;int lastColor=-1;bool lastSel=false;while(j<end){while(tokenEnd<=j-p)color=colorToken(ed.data+p,end-p,tokenEnd,lang,tokenEnd);size_t k=utf8::next(ed.data,end,j),w=utf8::cells(ed.data,j,k);if(cell+w>ed.left+Width)break;if(cell>=ed.left){bool sel=ed.selecting&&j>=lo&&j<hi;if(lastColor!=color||lastSel!=sel){h.output(ansi(color));if(sel)h.output("\x1b[7m");lastColor=color;lastSel=sel;}for(size_t z=j;z<k;){unsigned bytes=utf8::length((unsigned char)ed.data[z]);if(!bytes)bytes=1;char b[5];memcpy(b,ed.data+z,bytes);b[bytes]=0;h.output(b);z+=bytes;}}else if(cell+w>ed.left)h.output(" ");cell+=w;j=k;}h.output("\x1b[0m");}if(end<ed.size)p=end+1;else exists=false;}h.output("\r\n");}
  h.output("\x1b[2K\x1b[7m");fmt(" %s  Ln %u, Col %u | %u/%u B ",ed.dirty?"Modified":"UTF-8 LF",unsigned(row+1),unsigned(col+1),unsigned(ed.size),unsigned(FileBytes-1));if(ed.undoLost)h.output("Undo limit ");h.output("\x1b[0m\r\n\x1b[2K");
- if(ed.confirm)h.output("Save changes? Y Yes / N No / C Cancel");else if(ed.mode)fmt("%s: %s",ed.mode==1?"Find":"Command",ed.query);else if(*status)fmt("%.68s",status);else if(ed.nano)h.output("^O Save  ^X Exit  ^K Cut Line  ^U Paste");else h.output("^S Save  ^Q Quit  ^F Find  ^E Command  ^Z Undo  ^Y Redo");
+ if(ed.confirm)h.output("Save changes? Y Yes / N No / C Cancel");else if(ed.mode)fmt("%s: %s",ed.mode==1?"Find":ed.mode==3?"Go to line":"Command",ed.query);else if(*status)fmt("%.68s",status);else if(ed.nano)h.output("^O Save  ^X Exit  ^K Cut Line  ^U Paste");else h.output("^S Save  ^Q Quit  ^F Find  ^G Line  ^Z Undo  ^Y Redo");
  h.output("\r\n\x1b[2K");if(!ed.nano)h.output("^A All  ^C Copy  ^X Cut  ^V Paste  Shift+Arrows Select");else h.output("Arrows Move   Home/End   Del/Backspace");
- if(ed.mode)fmt("\x1b[15;%uH\x1b[?25h",unsigned((ed.mode==1?7:10)+utf8::cells(ed.query,0,ed.queryLen)));else fmt("\x1b[%u;%uH\x1b[?25h",unsigned(row-ed.top+2),unsigned(col-ed.left+(ed.nano?1:5)));
+ if(ed.mode)fmt("\x1b[15;%uH\x1b[?25h",unsigned((ed.mode==1?7:ed.mode==3?13:10)+utf8::cells(ed.query,0,ed.queryLen)));else fmt("\x1b[%u;%uH\x1b[?25h",unsigned(row-ed.top+2),unsigned(col-ed.left+(ed.nano?1:5)));
 }
 // Undo stores only the replaced bytes, not a full text snapshot per keystroke.
 bool Kernel::editRecord(size_t a,size_t b,const char* t,size_t n,size_t cursor){
@@ -92,22 +92,33 @@ void Kernel::editInput(char c){
  unsigned char u=c;if(u<32||u==127)ed.utf.reset();if(c=='\n'&&ed.cr){ed.cr=false;return;}ed.cr=c=='\r';
  auto quit=[&]{if(ed.dirty){ed.confirm=true;editDraw();}else editClose();};
  if(ed.confirm){if(c=='y'||c=='Y'){ed.confirm=false;if(editSave())editClose();}else if(c=='n'||c=='N')editClose();else if(c=='c'||c=='C'||c==3||c==27){ed.confirm=false;editDraw("Exit cancelled");}return;}
- if(ed.mode){if(c==27||c==3){ed.mode=0;editDraw("Cancelled");return;}if(c=='\r'||c=='\n'){int mode=ed.mode;ed.mode=0;if(mode==1)editFind();else {bool save=!strcmp(ed.query,"save"),exit=!strcmp(ed.query,"quit"),help=!strcmp(ed.query,"help");ed.query[0]=0;ed.queryLen=0;if(save)editSave();else if(exit)quit();else if(help)editDraw("Commands: save, quit, help");else editDraw("Unknown editor command");}return;}if(c==8||c==127){if(ed.queryLen){ed.queryLen=utf8::prev(ed.query,ed.queryLen,ed.queryLen);ed.query[ed.queryLen]=0;}}else if(u>=32){int result=ed.utf.feed(c);if(result==0)return;if(result==1){size_t n=strlen(ed.utf.buf);if(ed.queryLen+n<sizeof(ed.query)&&utf8::cells(ed.query,0,ed.queryLen)+utf8::cells(ed.utf.buf,0,n)<=54){memcpy(ed.query+ed.queryLen,ed.utf.buf,n+1);ed.queryLen+=n;}}}editDraw();return;}
+ if(ed.mode){if(c==27||c==3){ed.mode=0;editDraw("Cancelled");return;}if(c=='\r'||c=='\n'){int mode=ed.mode;ed.mode=0;if(mode==1)editFind();else if(mode==3){
+   unsigned row=0;bool valid=ed.queryLen>0;for(size_t i=0;i<ed.queryLen;i++){char digit=ed.query[i];if(digit<'0'||digit>'9'||row>FileBytes){valid=false;break;}row=row*10+unsigned(digit-'0');}
+   ed.queryLen=0;ed.query[0]=0;if(!valid||!row||row>FileBytes){editDraw("Enter a valid line number");return;}
+   size_t p=0;while(row>1&&p<ed.size){if(ed.data[p++]=='\n')row--;}
+   if(row>1){editDraw("Line not found");return;}ed.pos=p;ed.selecting=false;ed.goalCol=0xffff;editDraw("Line selected");
+  }else {bool save=!strcmp(ed.query,"save"),exit=!strcmp(ed.query,"quit"),help=!strcmp(ed.query,"help");ed.query[0]=0;ed.queryLen=0;if(save)editSave();else if(exit)quit();else if(help)editDraw("Commands: save, quit, help");else editDraw("Unknown editor command");}return;}if(c==8||c==127){if(ed.queryLen){ed.queryLen=utf8::prev(ed.query,ed.queryLen,ed.queryLen);ed.query[ed.queryLen]=0;}}else if(u>=32){int result=ed.utf.feed(c);if(result==0)return;if(result==1){size_t n=strlen(ed.utf.buf);if(ed.queryLen+n<sizeof(ed.query)&&utf8::cells(ed.query,0,ed.queryLen)+utf8::cells(ed.utf.buf,0,n)<=(ed.mode==3?48u:54u)){memcpy(ed.query+ed.queryLen,ed.utf.buf,n+1);ed.queryLen+=n;}}}editDraw();return;}
  if(c==27){ed.esc=1;ed.seqLen=0;return;}
  if(ed.esc==1){ed.esc=(c=='['||c=='O')?2:0;return;}
  if(ed.esc==2){if(u>=0x40&&u<=0x7e){ed.esc=0;ed.seq[ed.seqLen]=0;size_t a=editStart(ed.pos),b=editEnd(ed.pos),col=utf8::cells(ed.data,a,ed.pos);
-   bool shift=!strcmp(ed.seq,"1;2")||!strcmp(ed.seq,"2");bool move=(c=='A'||c=='B'||c=='C'||c=='D'||c=='H'||c=='F')&&(!ed.seqLen||shift);
+   bool shift=!strcmp(ed.seq,"1;2")||!strcmp(ed.seq,"2");
+   bool document=!strcmp(ed.seq,"1;5")&&(c=='H'||c=='F');
+   bool vertical=(c=='A'||c=='B')&&(!ed.seqLen||shift);
+   if(vertical){if(ed.goalCol==0xffff)ed.goalCol=col;col=ed.goalCol;}else ed.goalCol=0xffff;
+   if(document){ed.pos=c=='H'?0:ed.size;ed.selecting=false;editDraw();return;}
+   bool move=(c=='A'||c=='B'||c=='C'||c=='D'||c=='H'||c=='F')&&(!ed.seqLen||shift);
    if(move){if(shift&&!ed.selecting){ed.anchor=ed.pos;ed.selecting=true;}if(!shift)ed.selecting=false;switch(c){case 'A':if(a){size_t q=editStart(a-1);ed.pos=utf8::atCell(ed.data,q,a-1,col);}break;case 'B':if(b<ed.size){size_t q=b+1;ed.pos=utf8::atCell(ed.data,q,editEnd(q),col);}break;case 'C':if(ed.pos<ed.size)ed.pos=utf8::next(ed.data,ed.size,ed.pos);break;case 'D':if(ed.pos)ed.pos=utf8::prev(ed.data,ed.size,ed.pos);break;case 'H':ed.pos=a;break;case 'F':ed.pos=b;break;default:break;}}
    else if(c=='~'){if(!strcmp(ed.seq,"3")){if(ed.selecting)editInsert("",0);else if(ed.pos<ed.size)editReplace(ed.pos,utf8::next(ed.data,ed.size,ed.pos),"",0,ed.pos);}else if(!strcmp(ed.seq,"1")||!strcmp(ed.seq,"7")){ed.pos=a;ed.selecting=false;}else if(!strcmp(ed.seq,"4")||!strcmp(ed.seq,"8")){ed.pos=b;ed.selecting=false;}else if(!strcmp(ed.seq,"5")||!strcmp(ed.seq,"6")){ed.selecting=false;for(size_t j=0;j<Height;++j){a=editStart(ed.pos);b=editEnd(ed.pos);if(ed.seq[0]=='5'&&a)ed.pos=editStart(a-1);else if(ed.seq[0]=='6'&&b<ed.size)ed.pos=b+1;}}}
    editDraw();return;}
   if(u>=0x20&&u<=0x3f&&ed.seqLen+1<sizeof(ed.seq)){ed.seq[ed.seqLen++]=c;return;}ed.esc=0;return;}
+ ed.goalCol=0xffff;
  if(c==12){editDraw();return;}
  if((ed.nano&&c==15)||(!ed.nano&&c==19)){editSave();return;}
  if((ed.nano&&c==24)||(!ed.nano&&c==17)){quit();return;}
  if(ed.nano&&c==11){size_t a=editStart(ed.pos),b=editEnd(ed.pos);if(b<ed.size)++b;ed.cutSize=b-a;if(ed.cutSize){memcpy(ed.cut,ed.data+a,ed.cutSize);editReplace(a,b,"",0,a);}editDraw("Line cut");return;}
  if((ed.nano&&c==21)||(!ed.nano&&c==22)){if(ed.cutSize&&editInsert(ed.cut,ed.cutSize))editDraw("Pasted");return;}
  if(!ed.nano){if(c==1){ed.anchor=0;ed.pos=ed.size;ed.selecting=true;editDraw();return;}if(c==3||c==24){size_t a=ed.pos,b=ed.pos;if(ed.selecting){a=ed.anchor<ed.pos?ed.anchor:ed.pos;b=ed.anchor>ed.pos?ed.anchor:ed.pos;}else{a=editStart(ed.pos);b=editEnd(ed.pos);if(b<ed.size)++b;}ed.cutSize=b-a;memcpy(ed.cut,ed.data+a,ed.cutSize);if(c==24&&ed.cutSize)editReplace(a,b,"",0,a);editDraw(c==24?"Cut":"Copied to editor clipboard");return;}
-  if(c==26||c==25){editUndo(c==25);return;}if(c==6||c==5){ed.mode=c==6?1:2;ed.queryLen=0;ed.query[0]=0;editDraw();return;}if(c==14){editFind();return;}
+  if(c==26||c==25){editUndo(c==25);return;}if(c==6||c==5||c==7){ed.mode=c==6?1:c==7?3:2;ed.queryLen=0;ed.query[0]=0;editDraw();return;}if(c==14){editFind();return;}
   if(c==4){size_t a=editStart(ed.pos),b=editEnd(ed.pos);char buf[FileBytes];size_t n=b-a;memcpy(buf,ed.data+a,n);if(b<ed.size){buf[n++]='\n';++b;}else{memmove(buf+1,buf,n);buf[0]='\n';++n;}if(editReplace(b,b,buf,n,b+n))editDraw("Line duplicated");return;}
  }
  if(c==8||c==127){if(ed.selecting)editInsert("",0);else if(ed.pos){size_t p=utf8::prev(ed.data,ed.size,ed.pos);editReplace(p,ed.pos,"",0,p);};editDraw();return;}

@@ -110,6 +110,82 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  ukey("micro /tmp/jp.py\n");ukey(japanese);ukey("\x01\x03\x18\x16\x13\x11");uh.text.clear();uk.run("cat /tmp/jp.py");assert(uh.text==japanese);
  // Syntax state is maintained across the horizontally scrolled viewport.
  ukey("micro /tmp/comment.py\n# ");ukey(std::string(120,'x'));uh.text.clear();ukey("\x0c");assert(uh.text.find("\x1b[32mx")!=std::string::npos);ukey("\x13\x11");
+ // Shell: UTF-8 cursor editing, editing keys, history, completion and bounded viewport.
+ Fake sh;uno::Kernel shell(sh);shell.boot();
+ auto skey=[&](const std::string& v){for(char c:v)shell.input(c);};
+ auto scmd=[&](const char* c,const std::string& expected){sh.text.clear();shell.run(c);if(sh.text!=expected){std::cerr<<c<<" got "<<sh.text<<" expected "<<expected<<'\n';abort();}};
+ skey(u8"echo 日本語\x1b[D\x7f漢\x1b[F > /tmp/shell\n");scmd("cat /tmp/shell",u8"日漢語\r\n");
+ skey(u8"echo 日本語\x1b[D\x1b[3~\x1b[F > /tmp/shell\n");scmd("cat /tmp/shell",u8"日本\r\n");
+ skey("echo inserted\x01\x06\x05 > /tmp/keys\n");scmd("cat /tmp/keys","inserted\r\n");
+ skey("echo last > /tmp/hist\n");skey("\x1b[A\x1b[H\x1b[F\n");scmd("cat /tmp/hist","last\r\n");
+ skey("echo second > /tmp/hist\n");skey("\x1b[A\x1b[A\n");scmd("cat /tmp/hist","last\r\n");
+ skey("\x1b[A\x1b[B");sh.text.clear();skey("\n");assert(sh.text=="\r\nroot@uno:/# ");
+ skey("ec\tcompleted > /tmp/complete\n");scmd("cat /tmp/complete","completed\r\n");
+ sh.text.clear();skey("c\t");assert(sh.text.find("cat")!=std::string::npos&&sh.text.find("cp")!=std::string::npos);skey("\x15");
+ std::string longcmd="echo "+std::string(150,'x')+" > /tmp/long";
+ skey(longcmd+"\n");skey("\x1b[A\n");scmd("cat /tmp/long",std::string(150,'x')+"\r\n");
+ skey("echo "+std::string(180,'z')+" > /tmp/no\n");sh.text.clear();shell.run("cat /tmp/no");assert(sh.text.find("not a regular")!=std::string::npos);
+ skey("echo "+std::string(190,'q'));skey("\x15" "echo ok > /tmp/keys\n");scmd("cat /tmp/keys","ok\r\n");
+ // Completion of directory and file arguments, including Japanese common prefixes.
+ scmd(u8"mkdir /home/日本","");
+ scmd(u8"echo ref > /home/日本/資料甲","");
+ scmd(u8"echo ref > /home/日本/資料乙","");
+ skey(u8"cat /home/日\t資\t甲\t\n");assert(sh.text.find("ref\r\n")!=std::string::npos);
+ skey(u8"cat /home/日本/資料\t");assert(sh.text.find(u8"資料甲")!=std::string::npos&&sh.text.find(u8"資料乙")!=std::string::npos);skey("\x15");
+ // Different multibyte names can share only the first byte: never insert that byte.
+ scmd(u8"mkdir /home/候補","");
+ scmd(u8"mkdir /home/候補/漢","");
+ scmd(u8"mkdir /home/候補/海","");
+ skey(u8"cd /home/候補/\t");assert(sh.text.find(u8"漢/")!=std::string::npos);skey("\n");scmd("pwd",u8"/home/候補\r\n");scmd("cd /","");
+ // History eviction never retains partial UTF-8/commands, even with near-limit records.
+ for(int x=0;x<8;x++)skey("echo "+std::string(160,char('a'+x))+"\n");
+ sh.text.clear();shell.run("history");assert(sh.text=="1 echo "+std::string(160,'h')+"\r\n");
+ skey("\x1b[A\x1b[A");sh.text.clear();skey("\n");assert(sh.text.find(std::string(160,'h'))!=std::string::npos);
+ std::cout<<"PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recovery\n";
+ // Filesystem commands: non-overwriting transfers, move directories, rollback and persistence.
+ Fake th;uno::Kernel tk(th);tk.boot();
+ auto tc=[&](const char* c,const std::string& want=""){th.text.clear();tk.run(c);if((want.empty()&&!th.text.empty())||(!want.empty()&&th.text.find(want)==std::string::npos)){std::cerr<<c<<" got "<<th.text<<" expected "<<want<<'\n';abort();}};
+ tc(u8"mkdir /home/資料");tc(u8"echo '日本 語' > /home/資料/a");tc(u8"cp /home/資料/a /tmp");
+ tc("cat /tmp/a",u8"日本 語\r\n");tc(u8"cp /home/資料/a /tmp/a","already exists");
+ tc("cp /tmp/a /tmp/a","same file");tc("cp /tmp/a /dev/gpio13","read-only");tc("cp /home /tmp","unsupported");
+ tc("mv /dev /tmp","unsupported");tc(u8"mv /home/資料 /home/資料/sub","into itself");
+ tc(u8"mkdir /home/資料/sub");tc(u8"mv /home/資料 /home/資料/sub","into itself");
+ tc(u8"cd /home/資料/sub");tc(u8"mv /home/資料 /tmp/日本");tc("pwd",u8"/tmp/日本/sub");
+ tc(u8"cat /tmp/日本/a",u8"日本 語\r\n");tc("mv /tmp/a /tmp/a");tc(u8"mv /tmp/a /tmp/日本/a","already exists");
+ th.budget=0;tc("mv /tmp/a /tmp/b","write failed");tc("cat /tmp/a",u8"日本 語\r\n");tc("cat /tmp/b","not a regular");
+ th.budget=1500;tc("cp /tmp/a /tmp/b","write failed");tc("cat /tmp/b","not a regular");th.budget=-1;
+ tc("cp /tmp/a /tmp/b");tc("mv /tmp/b /tmp/c");tc("cat /tmp/b","not a regular");tc("cat /tmp/c",u8"日本 語\r\n");
+ uno::Kernel tk2(th);tk2.boot();th.text.clear();tk2.run(u8"cat /tmp/日本/a");assert(th.text==u8"日本 語\r\n");
+ th.text.clear();tk2.run("cat /tmp/c");assert(th.text==u8"日本 語\r\n");
+ tc("echo alpha > /tmp/text");tc(u8"echo '日本 語' >> /tmp/text");tc("echo alpha beta >> /tmp/text");
+ tc("wc /tmp/text","3 5 28 /tmp/text");tc(u8"grep -n 日本 /tmp/text",u8"2:日本 語\r\n");
+ tc("grep alpha /tmp/text","alpha\r\nalpha beta\r\n");tc("grep missing /tmp/text");
+ tc("head -n 2 /tmp/text",u8"alpha\r\n日本 語\r\n");tc("tail -n 1 /tmp/text","alpha beta\r\n");tc("tail -n 0 /tmp/text");tc("head -n -1 /tmp/text","usage:");
+ tc("grep alpha /tmp/text > /tmp/filtered");tc("cat /tmp/filtered","alpha\r\nalpha beta\r\n");
+ // Unterminated final line and blank lines.
+ auto tkey=[&](const std::string& v){for(char c:v)tk.input(c);};
+ tkey("micro /tmp/nonl\na\n\nb\x13\x11");tc("tail -n 1 /tmp/nonl","b");assert(th.text=="b");tc("tail -n 2 /tmp/nonl","\r\nb");assert(th.text=="\r\nb");
+ tc("grep b /tmp/nonl","b\r\n");tc("head -n 0 /tmp/nonl");tc("head -n 8 /tmp/nonl","a\r\n\r\nb");
+ // For a one-page commit, exhaust every byte interruption for both metadata move
+ // and copy. Reboot must see the complete old or complete new namespace.
+ Fake td;uno::Kernel tdK(td);tdK.boot();tdK.run(u8"echo 日本 > /tmp/src");
+ unsigned transfers=0;
+ for(bool move:{false,true})for(int cut=0;cut<=2048;cut++){
+  Fake disk;memcpy(disk.mem,td.mem,8192);uno::Kernel before(disk);before.boot();disk.budget=cut;
+  before.run(move?"mv /tmp/src /tmp/dst":"cp /tmp/src /tmp/dst");assert(!memcmp(disk.mem,td.mem,4096));disk.budget=-1;
+  uno::Kernel after(disk);after.boot();disk.text.clear();after.run("cat /tmp/src");bool hasSrc=disk.text==u8"日本\r\n";if(!hasSrc)assert(disk.text.find("not a regular")!=std::string::npos);
+  disk.text.clear();after.run("cat /tmp/dst");bool hasDst=disk.text==u8"日本\r\n";if(!hasDst)assert(disk.text.find("not a regular")!=std::string::npos);
+  assert(move?(hasSrc!=hasDst):hasSrc);++transfers;
+ }
+ std::cout<<"PASS: "<<transfers<<" interrupted cp/mv erase/program boundaries\n";
+ std::cout<<"PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection\n";
+ // Editor document navigation and sticky visual column through short lines.
+ Fake gh;uno::Kernel gk(gh);gk.boot();auto gkey=[&](const std::string& v){for(char c:v)gk.input(c);};
+ gkey(u8"micro /tmp/goto\n日本語abc\nx\n日本語abc");
+ gkey("\x1b[H\x1b[C\x1b[C\x1b[A\x1b[A");gkey("X");
+ gkey("\x07" "3\n");gkey("Y\x07" "99\n");assert(gh.text.find("Line not found")!=std::string::npos);
+ gkey("\x1b[1;5H!\x1b[1;5F?\x13\x11");gh.text.clear();gk.run("cat /tmp/goto");assert(gh.text==u8"!日本X語abc\r\nx\r\nY日本語abc?");
+ std::cout<<"PASS: editor go-to-line, document boundaries, sticky Japanese visual column\n";
  std::cout<<"PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting\n";
  std::cout<<"PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo\n";
  std::cout<<"PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot\n";

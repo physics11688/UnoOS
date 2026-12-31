@@ -1,4 +1,4 @@
-# UnoOS v0.1.6 — FlashFS
+# UnoOS v0.1.7 — Interactive Shell + FlashFS
 
 Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のスケッチとして動作し、内蔵 ESP32-S3 の純正ファームウェアやブートローダーを変更しません。
 
@@ -49,6 +49,35 @@ cat /home/実験/メモ.txt
 
 `help` でコマンド一覧。`echo 1 > /dev/gpio13` で基板LED、`cat /dev/adc0` で A0 のADC、`spawn blink 13 500` で点滅タスク、`ps` と `kill PID` で管理。外部回路の電圧・電流、ピン競合に注意してください。
 
+## シェル操作
+
+v0.1.7でシリアル端末での対話操作を改善しました。UTF-8の文字境界を保ち、80桁端末で長いコマンドは左右にスクロールします（より狭い端末・複雑な絵文字の表示は保証しません）。
+
+| キー | 機能 |
+|---|---|
+| ← / →、Home / End | カーソル移動 |
+| ↑ / ↓、Ctrl+P / Ctrl+N | コマンド履歴（新しい順、RAM合計256 B） |
+| Tab | コマンド名・単純なパスの補完、候補一覧（日本語対応） |
+| Backspace / Delete、Ctrl+D | 前 / 次の文字を削除 |
+| Ctrl+A / Ctrl+E | 行頭 / 行末 |
+| Ctrl+B / Ctrl+F | 左 / 右 |
+| Ctrl+K / Ctrl+U / Ctrl+C | 行末まで削除 / 行全体を消去 / 入力を中止 |
+
+パス補完は引用符・エスケープを含まない入力、空白やシェル特殊文字のない通常ファイル・ディレクトリが対象です（仮想デバイス名は対象外）。履歴は再起動で消えます。履歴の参照中は未実行の入力を保持せず、最新の履歴から↓を押すと空行になります。入力が容量を超えた場合は切り詰めて実行せず、Ctrl+UまたはCtrl+Cでやり直せます。
+
+```sh
+cp /home/実験/メモ.txt /tmp
+mv /tmp/メモ.txt /tmp/控え.txt
+grep -n "日本語" /tmp/控え.txt
+wc /tmp/控え.txt
+head -n 3 /tmp/控え.txt
+tail -n 3 /tmp/控え.txt
+history
+```
+
+- `cp` は通常ファイルのみ、`mv` はファイルとディレクトリに対応。既存の宛先は上書きせず、移動先に親自身を含む循環や仮想ファイルへの操作を拒否します。コピー・移動は1回のFlashトランザクションで永続化します。
+- `grep` は正規表現ではなくUTF-8の固定文字列検索です。`wc` はLF数、ASCII空白区切りの単語数、バイト数を表示します（日本語の形態素解析はしません）。`head` と `tail` は既定10行、`-n N` で行数指定。検索や表示コマンドは出力リダイレクトに対応しますが、パイプ・終了ステータス・シェルスクリプト実行は未対応です。
+
 ## micro / nano
 
 独自の軽量C++エディタ（本家microの移植ではありません）。日本語IMEはPC側を利用。UTF-8の日本語入力・ファイル名、全角幅、文字境界、検索、Undo/Redo、自動インデント、C/C++/Arduino/Python/Shell/JSON/INIの簡易ハイライトに対応。複雑な絵文字・結合文字は一部未対応。端末表示幅は固定です。
@@ -60,15 +89,19 @@ cat /home/実験/メモ.txt
 | Ctrl+C / Ctrl+X / Ctrl+V | エディタ内コピー / 切り取り / 貼り付け |
 | Ctrl+Z / Ctrl+Y | Undo / Redo（5操作、合計512 Bまで） |
 | Ctrl+F / Ctrl+N | 検索 / 次の一致 |
+| Ctrl+G | 行番号を指定して移動 |
+| Ctrl+Home / Ctrl+End | ファイルの先頭 / 末尾 |
 | Ctrl+D | 行複製 |
 | Ctrl+E | コマンド（save, quit, help） |
 | Ctrl+L | 再描画 |
+
+上下移動は短い行を挟んでも目標の表示列を維持します。行ジャンプやエディタコマンドを入力した後は検索語の再入力が必要です。
 
 nano は Ctrl+O 保存、Ctrl+X 終了、Ctrl+K 切り取り、Ctrl+U 貼り付け。どちらも最大1,023 B。`kernel.h` の UNOOS_ROOMY=1 はUndo履歴のみ2,048 Bに拡大し、Flash容量は変わりません。Wi-Fi・802.1X・遠隔シェル・スクリプト実行は未実装です。
 
 ## RAMとテスト
 
-ホスト x86-64 GCC: sizeof(Kernel)=4,008 B（v0.1.5: 6,048 B）。ファイルデータ常駐プールなし。Arduino側HALには64 Bの読み出しキャッシュ、保存処理には1,024 Bのページバッファ（スタック）が別途必要。ホスト -Os の関数単体スタック見積りは commit 1,232 B、mount 912 B（呼び出しチェーン全体ではない）。Core、HAL、スタックを含む実機総RAM使用量は未計測。
+ホスト x86-64 GCC: sizeof(Kernel)=4,288 B（v0.1.6: 4,008 B、v0.1.5: 6,048 B）。増分280 Bは主に256 Bのコマンド履歴とカーソル管理。ファイルデータ常駐プールなし。Arduino側HALには64 Bの読み出しキャッシュ、保存処理には1,024 Bのページバッファ（スタック）が別途必要。ホスト -Os の関数単体スタック見積りは commit 1,232 B、mount 912 B（呼び出しチェーン全体ではない）。Core、HAL、スタックを含む実機総RAM使用量は未計測。
 
 ```sh
 g++ -std=c++17 -O2 -Wall -Wextra -IUnoOS UnoOS/kernel.cpp UnoOS/editor.cpp tests/test.cpp -o test_uno
