@@ -1,12 +1,12 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Werror
-CORE := UnoOS/kernel.cpp UnoOS/editor.cpp UnoOS/learning.cpp UnoOS/runtime.cpp
+CORE := UnoOS/kernel.cpp UnoOS/editor.cpp UnoOS/learning.cpp UnoOS/runtime.cpp UnoOS/files.cpp
 HEADERS := $(wildcard UnoOS/*.h)
 UNOPYTHON_DIR ?= ../UnoPython/UnoPython
 PY_CPP := $(wildcard $(UNOPYTHON_DIR)/*.cpp)
 PY_DEFS := -DUNOPYTHON_RADIO=2 -DUNOPYTHON_SMALL_MATH=1
 SAN := -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
-.PHONY: test roomy sanitize bench sim test-unopython sanitize-unopython test-integrated sanitize-integrated test-remote integrated board clean
+.PHONY: test-micropython test roomy sanitize bench sim test-unopython sanitize-unopython test-integrated sanitize-integrated test-remote integrated board clean
 
 test: test_uno test_runtime
 	./test_uno
@@ -58,3 +58,9 @@ board:
 	arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi UnoOS
 clean:
 	rm -f test_uno test_runtime test_roomy test_runtime_roomy test_san test_runtime_san test_unopython test_unopython_san test_integrated test_integrated_san test_remote bench uno_sim board_on_pty
+
+# MICROPYTHON is a checkout of MicroPython; see tools/build_micropython.py
+MICROPYTHON ?= ../micropython
+test-micropython:
+	python3 tools/build_micropython.py --micropython $(MICROPYTHON) host
+	python3 tests/test_micropython.py build/micropython-host/unoos-host

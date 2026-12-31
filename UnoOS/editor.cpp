@@ -80,7 +80,7 @@ void Kernel::editOpen(const char* file,bool nano,const char* starter,bool simple
  if(n>=0){
   // Read the known length once; a failed read is never an empty/truncated file.
   bool cr=false;
-  if(nodes[n].offset<0xfffe&&!h.storeSize()){error("file read failed");return;}
+  if(storageFault(n)){error("file read failed");return;}
   for(size_t i=0;i<nodes[n].length;i++){
    char c=fileByte(n,i);
    if(!c){error("file read failed");return;}
@@ -246,7 +246,7 @@ bool Kernel::editSave(){
  int p;char name[NameBytes];if(!parentOf(pathBuf,p,name)){editDraw("Invalid path; not saved");return false;}
  int n=child(p,name);if(n>=0&&nodes[n].dir){editDraw("Is a directory; not saved");return false;}
  ed.typing=false;
- if(n>=0&&n==ed.savedNode&&!ed.dirty){if(nodes[n].offset<0xfffe&&!h.storeSize()){editDraw("Flash full, locked or write failed; not saved");return false;}if(ed.simple)h.output("変更はありません。保存済みです。\r\n");else editDraw("No changes; already saved");return true;}
+ if(n>=0&&n==ed.savedNode&&!ed.dirty){if(storageFault(n)){editDraw("Flash full, locked or write failed; not saved");return false;}if(ed.simple)h.output("変更はありません。保存済みです。\r\n");else editDraw("No changes; already saved");return true;}
  FileResult result=storeAt(p,name,work,ed.size,false);
  if(result!=FileResult::Ok){editDraw(result==FileResult::NoNodes?"Filesystem full; not saved":"Flash full, locked or write failed; not saved");return false;}
  ed.savedNode=child(p,name);ed.savedSize=ed.size;ed.savedHash=textHash(work,ed.size);ed.dirty=false;

@@ -118,6 +118,10 @@ public:
     if(n>0){got+=size_t(n);message(now);}
     else if(n!=-2||now-heard>(state==Open?45000u:5000u))drop();
   }
+  // Received bytes that may hold another message.
+  bool waiting()const{return got>=Head+Tag;}
+  // Something came in, so ask the radio at the next poll, however soon that is.
+  void arrived(uint32_t now){looked=now-1000;}
   // The next typed character.
   bool next(char& c){
     if(!readEnd)return false;

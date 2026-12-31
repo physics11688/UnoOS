@@ -23,6 +23,17 @@ jobs:
       - run: make sanitize-integrated UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make test-remote UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make bench
+  # The Pico and ESP32 version: UnoOS inside MicroPython.
+  micropython-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git clone -q --depth 1 -b v1.30.0 https://github.com/micropython/micropython.git deps/micropython
+      - run: sudo apt-get update -q && sudo apt-get install -yq libffi-dev pkg-config
+      - run: make test-micropython MICROPYTHON=deps/micropython
   board:
     runs-on: ubuntu-latest
     steps:

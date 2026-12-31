@@ -35,6 +35,45 @@ jobs:
           name: firmware
           path: build/app/firmware
           if-no-files-found: error
+  pico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git clone -q --depth 1 -b v1.30.0 https://github.com/micropython/micropython.git deps/micropython
+      - run: sudo apt-get update -q && sudo apt-get install -yq gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+      - run: python3 tools/build_micropython.py --micropython deps/micropython pico pico-w
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boards-pico
+          path: build/boards
+          if-no-files-found: error
+  esp32:
+    runs-on: ubuntu-latest
+    container: espressif/idf:v5.5.1
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [esp32, esp32-s3]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git clone -q --depth 1 -b v1.30.0 https://github.com/micropython/micropython.git deps/micropython
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory '*'
+          . "$IDF_PATH/export.sh"
+          python tools/build_micropython.py --micropython deps/micropython ${{ matrix.board }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boards-${{ matrix.board }}
+          path: build/boards
+          if-no-files-found: error
   # On a Mac, because the macOS app has to be signed there.
   app:
     needs: firmware

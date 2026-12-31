@@ -33,6 +33,24 @@ constexpr const char sensorCode[]=
  "  endif\n"
  "  sleep 500\n"
  "end\n";
+#if UNOOS_FILES
+// The lessons for this board's LED.
+struct LedText {
+ char text[320];
+ LedText(const char* s,int pin){
+  size_t n=0;
+  while(*s&&n+12<sizeof(text)){
+   if(!strncmp(s,"gpio 13",7)){n+=size_t(snprintf(text+n,sizeof(text)-n,"gpio %d",pin));s+=7;}
+   else text[n++]=*s++;
+  }
+  text[n]=0;
+ }
+};
+static_assert(sizeof(sensorCode)+24<320&&sizeof(lessonCode)+24<320,"lessons fit");
+#define LED(code) LedText(code,led()).text
+#else
+#define LED(code) code
+#endif
 // Scripts and the editor are mutually exclusive. Reuse the existing full-size
 // clipboard as byte storage; memcpy avoids unaligned access/aliasing.
 constexpr unsigned Variables=16, Nesting=6, MaxSteps=10000, ArgumentBytes=12;
@@ -63,7 +81,11 @@ void Kernel::showMenu(){
   h.output("\r\n===== UnoOS | はじめよう =====\r\n"
    " 1  メモを書く\r\n"
    " 2  ファイルを開く・作る\r\n"
-   " 3  Arduino LED・センサー実験\r\n"
+   " 3  "
+#if !UNOOS_FILES
+   "Arduino "
+#endif
+   "LED・センサー実験\r\n"
    " 4  LEDプログラムを作る\r\n"
    " 5  LEDプログラムを実行する\r\n"
    " 6  はじめてガイド\r\n"
@@ -74,6 +96,15 @@ void Kernel::showMenu(){
   h.output(simpleUI?"編集: かんたんモード (Arduino IDE シリアルモニタ対応)\r\n":"編集: microモード (ANSI対応ターミナル用)\r\n");
   h.output("番号を入力してEnter。コマンドも直接入力できます。\r\n");
  }else if(menuPage==2){
+ #if UNOOS_FILES
+  fmt("\r\n===== LED・センサー実験 =====\r\n 1  LEDを点灯 (GPIO%d)\r\n",led());
+  h.output(" 2  LEDを消灯\r\n"
+   " 3  LEDを点滅 (0.5秒ごと)\r\n"
+   " 4  点滅を停止\r\n");
+  fmt(" 5  アナログ入力 0 (GPIO%d) を読む\r\n",h.analogPin(0));
+  h.output(" 0  戻る\r\n"
+   "※ 基板のLEDがない種類では、このピンにLEDをつなぎます。外部回路は先生と確認してください。\r\n");
+#else
   h.output("\r\n===== Arduino 実験 =====\r\n"
    " 1  LEDを点灯 (D13)\r\n"
    " 2  LEDを消灯\r\n"
@@ -82,6 +113,7 @@ void Kernel::showMenu(){
    " 5  アナログ入力 A0 を読む\r\n"
    " 0  戻る\r\n"
    "※ D13の基板LEDを使います。外部回路は先生と確認してください。\r\n");
+#endif
  }else if(menuPage==3){
   char b[96];path(browserDir,b,sizeof(b));fmt("\r\n===== ファイル: %s =====\r\n",b);
   unsigned index=0;
@@ -92,7 +124,13 @@ void Kernel::showMenu(){
   if(!index)h.output(" まだファイルがありません。\r\n");
   h.output(" N  新しいファイル\r\n 0  戻る\r\n番号で開く・編集、Nで新規作成。\r\n");
  }else if(menuPage==4){
-  h.output("\r\n新しいファイル名を入力してください (例: report.txt、実験.txt)。\r\n0 または空行で戻ります。名前は最大23バイトです。\r\n");
+  h.output("\r\n新しいファイル名を入力してください (例: report.txt、実験.txt)。\r\n0 または空行で戻ります。名前は最大"
+#if UNOOS_FILES
+   "63"
+#else
+   "23"
+#endif
+   "バイトです。\r\n");
  }else if(menuPage==5){
   h.output("\r\n===== センサーと条件分岐 =====\r\n"
    " 1  センサープログラムを作る・編集する\r\n"
@@ -143,7 +181,7 @@ void Kernel::menuName(const char* name){
 void Kernel::menuChoice(unsigned choice){
  auto lessonRun=[&](const char* file){
   if(resolve(file)<0){h.output("先にプログラムを作成し、保存してください。\r\n");return;}
-  for(auto& t:tasks)if(t.used&&t.kind==1&&t.pin==13){h.output("先に実験メニューでLEDの点滅を停止してください。\r\n");return;}
+  for(auto& t:tasks)if(t.used&&t.kind==1&&t.pin==led()){h.output("先に実験メニューでLEDの点滅を停止してください。\r\n");return;}
   startScript(file,true);
  };
  if(menuPage==1){
@@ -153,7 +191,7 @@ void Kernel::menuChoice(unsigned choice){
    case 2:{int home=resolve("/home");if(home<0||!nodes[home].dir){h.output("/home がありません。mkdir /home で作成できます。\r\n");return;}
     browserDir=home;menuPage=3;showMenu();return;}
    case 3:menuPage=2;showMenu();return;
-   case 4:editOpen(Lesson,false,lessonCode,simpleUI);if(!ed.active)showMenu();return;
+   case 4:editOpen(Lesson,false,LED(lessonCode),simpleUI);if(!ed.active)showMenu();return;
    case 5:if(resolve(Lesson)<0){h.output("先に 4 でプログラムを作成し、保存してください。\r\n");return;}lessonRun(Lesson);return;
    case 6:guide();return;
    case 7:simpleUI=!simpleUI;showMenu();return;
@@ -165,11 +203,11 @@ void Kernel::menuChoice(unsigned choice){
   // Deterministic LED state: stop D13's blink task before manual changes.
   if(choice==0){menuPage=1;showMenu();return;}
   if(choice==1||choice==2||choice==4){
-   for(auto& t:tasks)if(t.used&&t.kind==1&&t.pin==13)t=Task{};
-   h.mode(13,1);h.digital(13,choice==1);h.output(choice==1?"LEDを点灯しました。\r\n":"LEDを消灯しました。\r\n");return;
+   for(auto& t:tasks)if(t.used&&t.kind==1&&t.pin==led())t=Task{};
+   h.mode(led(),1);h.digital(led(),choice==1);h.output(choice==1?"LEDを点灯しました。\r\n":"LEDを消灯しました。\r\n");return;
   }
   if(choice==3){
-   char a[]="spawn",b[]="blink",c[]="13",d[]="500";char* argv[]={a,b,c,d};
+   char a[]="spawn",b[]="blink",c[4],d[]="500";c[0]=char('0'+led()/10);c[1]=char('0'+led()%10);c[2]=0;char* argv[]={a,b,c,d};
    commandError=false;command(4,argv);if(!commandError)h.output("LEDが点滅します。4 で停止できます。\r\n");else h.output("点滅できませんでした。4 で停止してから再試行してください。\r\n");return;
   }
   if(choice==5){fmt("A0 = %d / 1023\r\n",h.analog(0));h.output("センサー未接続の値は安定しないことがあります。\r\n");return;}
@@ -187,19 +225,22 @@ void Kernel::menuChoice(unsigned choice){
  }
  if(menuPage==5){
   if(choice==0){menuPage=1;showMenu();return;}
-  if(choice==1){editOpen(SensorLesson,false,sensorCode,simpleUI);if(!ed.active)showMenu();return;}
+  if(choice==1){editOpen(SensorLesson,false,LED(sensorCode),simpleUI);if(!ed.active)showMenu();return;}
   if(choice==2){lessonRun(SensorLesson);return;}
  }
  h.output("その番号はありません。menu でメニューを確認できます。\r\n");
 }
 void Kernel::startScript(const char* name,bool lesson){
  int i=regularFile(name);if(i<0){h.output("先にファイルを保存してください。\r\n");return;}
+#if UNOOS_FILES
+ if(nodes[i].length>=uint32_t(FileBytes)){error("script too long");return;}
+#endif
  script=Script{};memset(work,0,Scratch+ArgSpace);script.active=true;script.lesson=lesson;script.node=i;
  fmt("\r\n実行: %s  (0 + Enter / Ctrl+Cで中断)\r\n",name);
 }
 void Kernel::stopScript(const char* status){
  bool lesson=script.lesson;script=Script{};len=cursor=0;line[0]=0;overflow=false;shellEsc=0;shellUtf.reset();
- if(lesson){h.mode(13,1);h.digital(13,0);}
+ if(lesson){h.mode(led(),1);h.digital(led(),0);}
  fmt("\r\n[プログラム] %s\r\n",status);
  if(menuPage)showMenu();
  prompt();
@@ -264,8 +305,8 @@ bool Kernel::scriptDirective(char* text){
   if(argc==4){if(!scriptValue(argv[3],a))return true;result=a;}
   else if(argc==5&&(eq(argv[3],"adc")||eq(argv[3],"gpio"))){
    if(!scriptValue(argv[4],a))return true;
-   if(eq(argv[3],"adc")){if(a<0||a>5){error("ADC channel must be 0..5");return true;}result=h.analog(a);}
-   else{if(a<0||a>13){error("digital pin must be 0..13");return true;}result=h.digital(a);}
+   if(eq(argv[3],"adc")){if(!analogOk(a)){error(adcError);return true;}result=h.analog(a);}
+   else{if(!pinOk(a)){error(pinError);return true;}result=h.digital(a);}
   }else if(argc==6){
    if(!scriptValue(argv[3],a)||!scriptValue(argv[5],b))return true;
    const char* op=argv[4];

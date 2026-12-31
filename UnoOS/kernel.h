@@ -9,8 +9,17 @@ namespace uno {
 #ifndef UNOOS_ROOMY
 #define UNOOS_ROOMY 0
 #endif
-constexpr int Nodes=24, FileBytes=2048, BankBytes=4096, BlockBytes=1024,
-              UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, Tasks=8, LineBytes=192, HistoryBytes=256, QueryBytes=64;
+// Boards with a file system of their own (MicroPython on Pico and ESP32) build
+// with UNOOS_FILES=1: the node table then mirrors that file system.
+#ifndef UNOOS_FILES
+#define UNOOS_FILES 0
+#endif
+#if UNOOS_FILES
+constexpr int Nodes=120, FileBytes=16384, UndoBytes=8192, UndoSteps=32, NameBytes=64, HistoryBytes=1024;
+#else
+constexpr int Nodes=24, FileBytes=2048, UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, HistoryBytes=256;
+#endif
+constexpr int BankBytes=4096, BlockBytes=1024, Tasks=8, LineBytes=192, QueryBytes=64;
 static_assert(FileBytes<=65535 && BankBytes<=65535 && UndoBytes<=65535,"16-bit buffer indexes");
 struct HAL {
   virtual uint32_t now()=0;
@@ -21,18 +30,66 @@ struct HAL {
   virtual int analog(int pin)=0;
   virtual void pwm(int pin,int val)=0;
   virtual void reboot()=0;
+#if UNOOS_FILES
+  // Paths are absolute UTF-8. Failures return false or -1, never throw.
+  struct Listing {virtual void add(const char* path,bool dir,uint32_t bytes)=0;protected:~Listing()=default;};
+  virtual bool list(Listing&)=0; // every directory before its contents
+  virtual int read(const char* path,uint32_t at,char* dst,size_t n)=0;
+  virtual bool write(const char* path,const char* src,size_t n,bool append)=0; // all or nothing
+  virtual bool makeDir(const char* path)=0;
+  virtual bool remove(const char* path)=0;
+  virtual bool rename(const char* from,const char* to)=0;
+  virtual bool copy(const char* from,const char* to)=0;
+  virtual bool format()=0;
+  virtual void space(uint32_t& bytes,uint32_t& free)=0;
+  virtual void memory(uint32_t& bytes,uint32_t& free)=0;
+  virtual const char* board()=0;
+  virtual bool pinOk(int)=0;
+  virtual int analogPin(int channel)=0; // its GPIO number, -1 for no such channel
+  virtual int led()=0;
+#else
   virtual int storeSize()=0;
   virtual uint8_t loadByte(int)=0;
   virtual bool eraseBlock(int)=0;
   virtual bool programBlock(int,const uint8_t*)=0;
+#endif
   virtual ~HAL() {}
 };
+#if UNOOS_FILES
+constexpr char pinError[]="no such pin on this board (see ls /dev)", adcError[]="no such ADC channel (see ls /dev)",
+                  pwmError[]="usage: pwm PIN VALUE (0..255); pins: ls /dev";
+#else
+constexpr char pinError[]="digital pin must be 0..13", adcError[]="ADC channel must be 0..5",
+                  pwmError[]="PWM pin: 3,5,6,9,10,11; value: 0..255";
+#endif
 // RAM layout only. FlashFS serializes fields individually in the original format.
+#if UNOOS_FILES
+struct Node { uint32_t length; char name[NameBytes]; uint8_t used:1,dir:1,stored:1; uint8_t parent; };
+static_assert(Nodes<=127,"signed 8-bit node index");
+#else
 struct Node { uint16_t offset,length; char name[NameBytes]; uint8_t used:1,dir:1,parent:5; };
-struct Task { uint32_t interval,due,count; uint8_t pid,pin; uint8_t used:1,kind:2,state:1; };
 static_assert(Nodes<=32,"five-bit node index");
+#endif
+struct Task { uint32_t interval,due,count; uint8_t pid,pin; uint8_t used:1,kind:2,state:1; };
 class Kernel : private RuntimeHost {
   HAL& h;
+#if UNOOS_FILES
+  mutable char page[256]; mutable int8_t pageNode=-1; mutable uint32_t pageAt=0; mutable bool readFault=false; uint16_t skipped=0;
+  void refresh();
+  bool pinOk(long p) const {return p>=0&&p<=MaxPin&&h.pinOk(int(p));}
+  bool analogOk(long c) const {return c>=0&&c<=255&&h.analogPin(int(c))>=0;}
+  bool pwmPin(int p) const {return pinOk(p);}
+  int led() const {return h.led();}
+  static constexpr int MaxPin=63;
+  bool storageFault(int) const {bool f=readFault;readFault=false;return f;}
+#else
+  static bool pinOk(long p) {return p>=0&&p<=MaxPin;}
+  static bool analogOk(long c) {return c>=0&&c<=5;}
+  static bool pwmPin(int p) {return p==3||p==5||p==6||p==9||p==10||p==11;}
+  static constexpr int led() {return 13;}
+  static constexpr int MaxPin=13;
+  bool storageFault(int i) const {return nodes[i].offset<0xfffe&&!h.storeSize();}
+#endif
   LanguageRuntime* runtime=nullptr;
   bool runtimeActive=false;
   // Mutually exclusive owners: editor (text + tail clipboard), shell
@@ -78,11 +135,16 @@ class Kernel : private RuntimeHost {
   char fileByte(int,size_t) const;
   bool setFile(int,const char*,bool); bool commit(int=-1,const char* = "",bool=false);
   bool commitBytes(int,const char*,size_t,bool);
+#if !UNOOS_FILES
   bool mount(int,bool); bool blankStorage();
+#endif
   void initFS(); void path(int,char*,size_t) const; bool writeFile(const char*,const char*,bool);
   bool readFile(const char*); int regularFile(const char*); bool readRange(int,size_t,size_t);
   void transfer(const char*,const char*,bool); bool deviceWrite(const char*,const char*);
-  bool save(); bool load(); 
+  bool save(); bool load();
+  // The parts that differ between the UNO's own Flash format and a file system.
+  const char* version(); void mountAll(); void memoryInfo(); void storageInfo(); void formatAll();
+  void defaultText(int,uint16_t,uint16_t); bool added(int); bool erased(int);
   struct EditState { uint16_t offset, at, removed, inserted, before, after; };
   struct Editor {
     bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false, simple=false, typing=false, pasting=false, pasteStopped=false, autoIndent=true;

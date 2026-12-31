@@ -68,7 +68,11 @@ void Kernel::runtimeState(RuntimeState state,bool promptAfter){
 }
 void Kernel::finishRuntime(RuntimeStop reason,bool promptAfter){
  if(!runtimeActive)return;
- runtime->end(reason);runtimeActive=false;work[0]=0;
+ runtime->end(reason);runtimeActive=false;
+#if UNOOS_FILES
+ refresh(); // the program may have written files
+#endif
+ work[0]=0;
  len=cursor=0;line[0]=0;overflow=false;shellEsc=shellSeqLen=0;shellUtf.reset();
  uint32_t now=h.now();for(auto& t:tasks)if(t.used)t.due=now+t.interval;
  if(reason!=RuntimeStop::Reset)h.output(reason==RuntimeStop::Interrupted?"\r\n[Python] 中断しました。\r\n":reason==RuntimeStop::Failed?"\r\n[Python] エラーで終了しました。\r\n":"\r\n[Python] 終了しました。\r\n");
