@@ -5,6 +5,11 @@
 #include "UnoBoardIO.h"
 #include "UnoPythonRuntime.h"
 #include "RemoteLink.h"
+#ifdef UNOOS_PROGRAM_FLASH
+#include UNOOS_PROGRAM_FLASH // tests on a PC
+#else
+#include "ProgramFlash.h"
+#endif
 
 // The radio's side of the wireless link. Its sockets are separate from those of
 // the Python program.
@@ -90,6 +95,10 @@ public:
 static PythonIO pythonIO;
 struct ConsoleHAL final : BoardHAL {
   void output(const char* s) override {BoardHAL::output(s);pythonIO.echo(s,strlen(s));}
+  int areaFirst() override {return ProgramFlash::first();}
+  const char* area(int at) override {return ProgramFlash::at(at);}
+  bool areaErase(int at) override {return ProgramFlash::erase(at);}
+  bool areaWrite(int at,const char* p,size_t n) override {return ProgramFlash::write(at,p,n);}
 };
 static ConsoleHAL board;
 static UnoVM vm(pythonIO);

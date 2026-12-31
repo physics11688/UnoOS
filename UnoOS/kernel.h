@@ -20,6 +20,11 @@ constexpr int Nodes=120, FileBytes=16384, UndoBytes=8192, UndoSteps=32, NameByte
 constexpr int Nodes=24, FileBytes=2048, UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, HistoryBytes=256;
 #endif
 constexpr int BankBytes=4096, BlockBytes=1024, Tasks=8, LineBytes=192, QueryBytes=64;
+// Room for long programs, seen as a window of blocks that ends where the Flash
+// ends. A board offers the blocks from areaFirst() on; by default none.
+constexpr int AreaBlock=2048, AreaBlocks=32, LongBytes=16384, LongNote=5;
+constexpr uint16_t LongMark=0xC000; // Node::offset of a long program: mark and first block
+constexpr size_t LongUnit=64;       // a multiple of what the Flash writes at once
 static_assert(FileBytes<=65535 && BankBytes<=65535 && UndoBytes<=65535,"16-bit buffer indexes");
 struct HAL {
   virtual uint32_t now()=0;
@@ -52,6 +57,10 @@ struct HAL {
   virtual uint8_t loadByte(int)=0;
   virtual bool eraseBlock(int)=0;
   virtual bool programBlock(int,const uint8_t*)=0;
+  virtual int areaFirst(){return AreaBlocks;}
+  virtual const char* area(int){return nullptr;} // readable like any memory
+  virtual bool areaErase(int){return false;}     // one block
+  virtual bool areaWrite(int,const char*,size_t){return false;} // erased, within one block, multiples of LongUnit
 #endif
   virtual ~HAL() {}
 };
@@ -94,7 +103,7 @@ class Kernel : private RuntimeHost {
   bool runtimeActive=false;
   // Mutually exclusive owners: editor (text + tail clipboard), shell
   // capture/copy, sh scratch, optional foreground language runtime.
-  char work[FileBytes]{};
+  alignas(4) char work[FileBytes]{};
   void startRuntime(const char* file=nullptr);
   void runtimeState(RuntimeState,bool promptAfter);
   void finishRuntime(RuntimeStop,bool promptAfter);
@@ -137,6 +146,19 @@ class Kernel : private RuntimeHost {
   bool commitBytes(int,const char*,size_t,bool);
 #if !UNOOS_FILES
   bool mount(int,bool); bool blankStorage();
+#endif
+#if !UNOOS_FILES
+  // last: block of the newest complete upload, 0 for none; next: where to look for room.
+  struct Upload {uint16_t size=0,lastSize=0,length=0;uint8_t first=0,last=0,next=0;bool same=false;} upload;
+  bool damaged=false; // a long program was lost, e.g. overwritten by a larger firmware
+  bool isLong(int) const; bool longFits(size_t,size_t) const; const char* longText(int) const;
+  uint32_t blocksInUse() const; bool areaWrite(size_t,const char*,size_t);
+  FileResult longMove(size_t); FileResult longWrite(const char*,size_t);
+  size_t longCapacity() const override; void longBegin() override; FileResult longAdd(const char*,size_t) override;
+  FileResult longEnd(const char*,size_t,const char*&,size_t&) override; FileResult longSave(const char*) override;
+  size_t storedBytes(int) const; uint32_t areaSum(size_t,size_t) const;
+#else
+  bool isLong(int) const {return false;} const char* longText(int) const {return nullptr;}
 #endif
   void initFS(); void path(int,char*,size_t) const; bool writeFile(const char*,const char*,bool);
   bool readFile(const char*); int regularFile(const char*); bool readRange(int,size_t,size_t);

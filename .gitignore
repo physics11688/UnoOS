@@ -36,3 +36,5 @@
 /test_integrated_san
 __pycache__/
 /test_remote
+test_long
+test_long_san

@@ -81,6 +81,7 @@ void Kernel::editOpen(const char* file,bool nano,const char* starter,bool simple
   // Read the known length once; a failed read is never an empty/truncated file.
   bool cr=false;
   if(storageFault(n)){error("file read failed");return;}
+  if(nodes[n].length>=FileBytes){error("file too long for this editor");h.output("長いプログラムは、パソコンのKakisuteAppで編集してください。\r\n");return;}
   for(size_t i=0;i<nodes[n].length;i++){
    char c=fileByte(n,i);
    if(!c){error("file read failed");return;}

@@ -20,6 +20,14 @@ struct RuntimeHost {
   // Exact-length UTF-8 text (NUL not required). No virtual device writes,
   // no automatic format, and no access to the raw EEPROM/DataFlash.
   virtual FileResult writeText(const char* path, const char* src, size_t length)=0;
+  // A program that does not fit in the workspace. Pass it on in pieces that are a
+  // multiple of 64 bytes, the rest with longEnd(), which returns where the text
+  // stays readable, NUL-terminated, until the next longBegin(). longSave() names it.
+  virtual size_t longCapacity() const{return 0;} // 0: not on this board
+  virtual void longBegin(){}
+  virtual FileResult longAdd(const char*, size_t){return FileResult::TooLarge;}
+  virtual FileResult longEnd(const char*, size_t, const char*&, size_t&){return FileResult::TooLarge;}
+  virtual FileResult longSave(const char*){return FileResult::TooLarge;}
   virtual void print(const char*)=0;
   virtual uint32_t millis()=0;
 protected:
@@ -31,6 +39,8 @@ struct LanguageRuntime {
   // For a REPL: workspace is empty. The workspace is owned by UnoOS.
   virtual RuntimeState begin(RuntimeHost&, char* workspace, size_t capacity,
                              size_t length, bool interactive)=0;
+  // After begin() for a file: the program stays outside the workspace, read-only.
+  virtual void longProgram(const char*){}
   virtual RuntimeState input(char)=0;
   virtual RuntimeState tick()=0;
   // Exactly once for each begin(), including a failed begin or reset.

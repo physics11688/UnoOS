@@ -9,6 +9,7 @@ target_sources(usermod_unoos INTERFACE
     ${UNOOS_DIR}/UnoOS/learning.cpp
     ${UNOOS_DIR}/UnoOS/runtime.cpp
     ${UNOOS_DIR}/UnoOS/files.cpp
+    ${UNOOS_DIR}/UnoOS/programs.cpp
 )
 target_include_directories(usermod_unoos INTERFACE
     ${CMAKE_CURRENT_LIST_DIR} ${UNOOS_DIR}/UnoOS ${UNOOS_DIR}/integration

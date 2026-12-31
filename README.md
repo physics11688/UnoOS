@@ -93,12 +93,13 @@ matrix.show("HELLO")
 
 <p align="center"><img src="docs/images/inside.svg" alt="エディタがプログラムをUSBで送り、ボードの中のUnoPythonとUnoOSが動かす" width="960"></p>
 
-UNOは小さなボードなので、大きさに限りがあります。PicoとESP32では、もっと大きなプログラムを動かせます（1つ16,000バイトまで）。
+UNOは小さなボードなので、大きさに限りがあります。PicoとESP32では、使えるメモリーがずっと多く、たくさんのデータを扱えます。
 
 | | 上限 |
 |---|---|
-| 1つのプログラム | 中身のある行が96行、全体で2047バイト（日本語は1文字3バイト） |
-| ボードに保存できるファイル | 合計で約3.3 KB |
+| 1つのプログラム | 中身のある行が500行、全体で16,383バイト（日本語は1文字3バイト） |
+| 関数／全体で使える変数 | 16個／40個 |
+| ボードに保存できるファイル | 短いファイルは合計で約3.3 KB。長いプログラムは別に32 KB |
 
 - `input()` や f文字列（`f"..."`）など、使えない書き方もあります。使える命令は[UnoPythonのAPI](https://github.com/physics11688/UnoPython/blob/main/docs/api.md)にあります。
 - 登録したWi-Fiのパスワードは、ボードの中に暗号化せずに保存されます。無線の鍵も同じです。ボードを人に渡す前に、シリアル画面で `rm /home/wifi.txt` と `rm /home/remote.txt` を実行して消してください。
@@ -132,9 +133,9 @@ UNOは小さなボードなので、大きさに限りがあります。PicoとE
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 56641d66da804e86560739d23e00e5baef14880b
+git -C ../UnoPython checkout 0c1fb0db2532db09e7d2d12590ec8de005d51ed5
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
-git -C ../KakisuteApp checkout a4d71ab78be286e999399827506387c3ffb95de0
+git -C ../KakisuteApp checkout 42791f991e7659e2f4f9cb41c3f26c4cdd940b17
 python3 tools/build_app.py
 ```
 

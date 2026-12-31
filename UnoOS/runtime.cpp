@@ -52,15 +52,18 @@ void Kernel::startRuntime(const char* file){
   error("stop GPIO blink jobs before Python (ps / kill PID)");
   h.output("先にLED点滅タスクを停止してください。\r\n");return;
  }
- size_t length=0;
+ size_t length=0;const char* text=nullptr;
  memset(work,0,sizeof(work));
  if(file){
-  FileResult r=loadText(file,work,sizeof(work),length);
+  int i=resolve(file);if(i>0&&isLong(i))text=longText(i);
+  FileResult r=text?FileResult::Ok:loadText(file,work,sizeof(work),length);
   if(r!=FileResult::Ok){error(fileError(r));h.output("Pythonファイルを開けませんでした。\r\n");return;}
  }
  runtimeActive=true;
  h.output("Pythonモード (Ctrl+CでUnoOSへ戻る)\r\n");
- runtimeState(runtime->begin(*this,work,sizeof(work),length,!file),false);
+ const RuntimeState state=runtime->begin(*this,work,sizeof(work),length,!file);
+ if(text&&state==RuntimeState::Running)runtime->longProgram(text);
+ runtimeState(state,false);
 }
 void Kernel::runtimeState(RuntimeState state,bool promptAfter){
  if(state==RuntimeState::Running)return;

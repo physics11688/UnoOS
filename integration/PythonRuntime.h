@@ -21,6 +21,13 @@ template<class Write> void crlf(const char* s,Write write){
 template<class V> auto promptOf(V& vm,int)->decltype(vm.prompt()){return vm.prompt();}
 template<class V> const char* promptOf(V&,long){return ">>> ";}
 
+// UnoVM also runs programs that stay in Flash. It has no room for the text, only
+// for a table of its lines. MicroPython takes long programs as they come.
+template<class V> auto runsLong(V& vm,const char* text,char* table,int)->decltype(vm.executeLong(text,(uint32_t*)table,0)){return vm.executeLong(text,(uint32_t*)table,V::SOURCE/4);}
+template<class V> bool runsLong(V&,const char*,char*,long){return false;}
+template<class V> auto manyLines(V&,const char* text,int)->decltype(V::codeLines(text,0)>0){return V::codeLines(text,V::MAXLINES)>V::MAXLINES;}
+template<class V> bool manyLines(V&,const char*,long){return false;}
+
 template<class VM> class PythonRuntime final : public LanguageRuntime {
   VM& vm;
   RuntimeHost* host=nullptr;
@@ -33,22 +40,26 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
   bool paste=false, rejected=false;
   uint8_t headLen=0; char head[16]{};
   size_t lineLen=0;
+  // A program that outgrows the workspace moves on to the Flash, piece by piece.
+  bool spilled=false; FileResult spillResult=FileResult::Ok;
+  const char* text=nullptr; // where it can be read when it is complete
   // Show the program line too; a terminal has no other place to look it up.
   void report(bool program=true){
     char where[40];snprintf(where,sizeof(where),"Python error (line %d): ",vm.errorLine());
     host->print(where);host->print(vm.error()?vm.error():"unknown error");host->print("\r\n");
     if(!program)return;
-    char* line=source;for(int n=vm.errorLine();n>1&&line;n--){line=strchr(line,'\n');if(line)line++;}
+    const char* line=text?text:source;for(int n=vm.errorLine();n>1&&line;n--){line=strchr(line,'\n');if(line)line++;}
     if(!line||vm.errorLine()<1)return;
-    char* end=line+strcspn(line,"\r\n");char kept=*end;*end=0;
-    if(*line){host->print("  > ");host->print(line);host->print("\r\n");}
-    *end=kept;
+    size_t rest=strcspn(line,"\r\n");if(!rest)return;
+    host->print("  > ");
+    while(rest){char part[33];size_t n=rest<32?rest:32;memcpy(part,line,n);part[n]=0;host->print(part);line+=n;rest-=n;}
+    host->print("\r\n");
   }
   void prompt(){host->print(promptOf(vm,0));}
   // UnoOS terminals do not echo locally.
   void echo(char c){const char s[2]={c,0};host->print(s);}
   void startPaste(){
-    paste=true;rejected=overflow=false;used=lineLen=0;headLen=0;source[0]=0;
+    paste=true;rejected=overflow=spilled=false;text=nullptr;used=lineLen=0;headLen=0;source[0]=0;
     host->print("Paste Python source, then :end or :save\r\n... ");
   }
   bool closing(const char* name,const char*& token){
@@ -58,6 +69,35 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
     for(const char* p=head+n+1;*p;p++)if(!((*p>='0'&&*p<='9')||(*p>='a'&&*p<='f')))return false;
     token=head+n+1;return true;
   }
+  void spill(){
+    if(!spilled){host->longBegin();spilled=true;spillResult=FileResult::Ok;}
+    const size_t n=used/64*64;
+    if(n)spillResult=host->longAdd(source,n);
+    if(spillResult==FileResult::Ok){memmove(source,source+n,used-n);used-=n;return;}
+    if(spillResult==FileResult::TooLarge)host->print("Program too large\r\n");
+    rejected=true;
+  }
+  // Make the program in the workspace, or its last part, readable in the Flash.
+  FileResult settle(){
+    if(!spilled)host->longBegin();
+    spilled=true;size_t length;
+    FileResult r=host->longEnd(source,used,text,length);
+    if(r==FileResult::Ok){used=length;if(!utf8::valid(text,length,true))r=FileResult::InvalidText;}
+    return r;
+  }
+  bool run(){
+    if(!text&&host->longCapacity()&&manyLines(vm,source,0)){
+      FileResult r=settle();if(r!=FileResult::Ok){text=nullptr;failed(r);return false;}
+    }
+    if(text?runsLong(vm,text,source,0):vm.execute(source,false))return true;
+    report();return false;
+  }
+  void failed(FileResult r){
+    host->print(r==FileResult::ReadOnly?"保存できません。初期化されていないボードでは、UnoOSで format YES を実行してください（保存データは消えます）。\r\n":
+                r==FileResult::NoSpace||r==FileResult::NoNodes?"保存できません。空き容量が足りません。\r\n":
+                r==FileResult::InvalidText?"無効なUTF-8入力です。\r\n":
+                r==FileResult::TooLarge?"プログラムが大きすぎます。\r\n":"保存できません。\r\n");
+  }
   void pasteChar(char c){
     if(c!='\n'&&c!='\r'){
       if((unsigned char)c<32&&c!='\t')return;
@@ -66,9 +106,9 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
       source[used++]=c;return;
     }
     head[headLen]=0;const char* token;
-    bool run=closing(":end",token);
-    const char* file=run?nullptr:closing(":save",token)?"/home/main.py":closing(":wifi",token)?WifiFile:closing(":key",token)?KeyFile:nullptr;
-    if(run||file){
+    bool execute=closing(":end",token);
+    const char* file=execute?nullptr:closing(":save",token)?"/home/main.py":closing(":wifi",token)?WifiFile:closing(":key",token)?KeyFile:nullptr;
+    if(execute||file){
       // The command itself was collected too, as far as it fitted.
       if(!rejected&&!overflow)used-=lineLen;
       else while(used&&source[used-1]!='\n')used--;
@@ -76,21 +116,26 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
     }
     if(overflow||used+2>size_t(VM::SOURCE)){if(!rejected)host->print("Program too large or line too long\r\n");rejected=true;}
     else source[used++]='\n';
+    // Between two lines, as the board cannot receive while it writes.
+    if(!rejected&&used+VM::MAXLINE+2>size_t(VM::SOURCE)&&host->longCapacity())spill();
     if(rejected)used=0;
     lineLen=0;headLen=0;overflow=false;host->print("... ");
   }
   void finishPaste(const char* file,const char* token){
     const char* status="ERROR";
-    if(rejected)host->print("[ERROR] Paste rejected; upload again.\r\n");
-    else if(!utf8::valid(source,used,true))host->print("無効なUTF-8入力です。\r\n");
-    else if(file){
-      FileResult result=host->writeText(file,source,used);
-      if(result==FileResult::Ok)status="SAVED";
-      else host->print(result==FileResult::ReadOnly?"保存できません。初期化されていないボードでは、UnoOSで format YES を実行してください（保存データは消えます）。\r\n":
-                       result==FileResult::NoSpace||result==FileResult::NoNodes?"保存できません。空き容量が足りません。\r\n":"保存できません。\r\n");
-    }else if(vm.execute(source,false))status="OK";
-    else report();
-    paste=rejected=overflow=false;used=lineLen=0;
+    FileResult r=FileResult::Ok;
+    if(rejected){
+      if(spilled&&spillResult!=FileResult::Ok)failed(spillResult);
+      host->print("[ERROR] Paste rejected; upload again.\r\n");
+    }else{
+      if(spilled)r=settle();
+      else if(!utf8::valid(source,used,true))r=FileResult::InvalidText;
+      if(r==FileResult::Ok&&file)r=!spilled?host->writeText(file,source,used):file==WifiFile||file==KeyFile?FileResult::TooLarge:host->longSave(file);
+      if(r!=FileResult::Ok)failed(r);
+      else if(file)status="SAVED";
+      else if(run())status="OK";
+    }
+    text=nullptr;paste=rejected=overflow=spilled=false;used=lineLen=0;
     if(*token){host->print("[RESULT ");host->print(token);host->print(" ");}else host->print("[");
     host->print(status);host->print("]\r\n");source[0]=0;prompt();
   }
@@ -109,10 +154,11 @@ public:
   }
   RuntimeState begin(RuntimeHost& h,char* work,size_t capacity,size_t length,bool interactive)override{
     if(capacity<size_t(VM::SOURCE)||length>=size_t(VM::SOURCE))return RuntimeState::Failed;
-    vm.reset();host=&h;source=work;used=length;repl=interactive;pending=!interactive;overflow=cr=paste=false;
+    vm.reset();host=&h;source=work;used=length;repl=interactive;pending=!interactive;overflow=cr=paste=spilled=false;text=nullptr;
     if(repl){used=0;source[0]=0;host->print("exit() または :quit でUnoOSへ戻ります。\r\n");prompt();}
     return RuntimeState::Running;
   }
+  void longProgram(const char* program)override{text=program;}
   RuntimeState input(char c)override{
     if(!repl)return RuntimeState::Running; // Kernel owns Ctrl+C between VM calls.
     if(c==4&&!used)return RuntimeState::Finished;
@@ -124,6 +170,9 @@ public:
       if(!overflow&&!strcmp(source,":paste")){startPaste();return RuntimeState::Running;}
       if(!overflow&&!strcmp(source,":help")&&board){host->print("[BOARD ");host->print(board);host->print("]\r\n");}
       if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :key :remote :mem :quit\r\n");
+      // Limits for the editor: bytes and lines that hold code.
+      if(!overflow&&!strcmp(source,":help")&&host->longCapacity()){char b[32];snprintf(b,sizeof(b),"[LONG %u 500]\r\n",unsigned(host->longCapacity()-1));host->print(b);}
+     
       else if(!overflow&&!strcmp(source,":mem"))vm.reportMemory();
       else if(!overflow&&!strcmp(source,":remote")){char s[24]="OFF";if(remote)remote(s);host->print("[REMOTE ");host->print(s);host->print("]\r\n");}
       else if(overflow){char b[64];snprintf(b,sizeof(b),"入力が長すぎます (%d Bまで)。\r\n",int(VM::MAXLINE)-1);host->print(b);}
@@ -140,12 +189,12 @@ public:
   }
   RuntimeState tick()override{
     if(!pending)return RuntimeState::Running;
-    pending=false;bool ok=vm.execute(source,false);if(ok)return RuntimeState::Finished;
-    report();return strcmp(vm.error(),"KeyboardInterrupt")?RuntimeState::Failed:RuntimeState::Interrupted;
+    pending=false;if(run())return RuntimeState::Finished;
+    return !vm.error()||strcmp(vm.error(),"KeyboardInterrupt")?RuntimeState::Failed:RuntimeState::Interrupted;
   }
   void end(RuntimeStop)override{
     if(host)vm.reset();
-    host=nullptr;source=nullptr;used=0;pending=repl=overflow=cr=paste=false;
+    host=nullptr;source=nullptr;text=nullptr;used=0;pending=repl=overflow=cr=paste=false;
   }
 };
 }

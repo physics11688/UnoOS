@@ -44,8 +44,10 @@ int main(){
   {std::string full;while(full.size()+64<2040)full+="#"+std::string(62,'c')+"\n";full+="print(7)\n";
    std::string exact=full+"#"+std::string(2047-full.size()-2,'d')+"\n";assert(exact.size()==2047);
    has(paste(exact,":end 0123abcd"),"7\r\n[RESULT 0123abcd OK]");
-   has(paste("#"+exact,":end 0123abcd"),"Paste rejected");
-   has(paste(exact+exact,":end 0123abcd"),"Paste rejected");}
+   has(paste("#"+exact,":end 0123abcd"),"7\r\n[RESULT 0123abcd OK]"); // from the Flash
+   ProgramFlash::start=uno::AreaBlocks; // a board without room for long programs
+   lacks(send(":help\r"),"[LONG");has(paste(exact+exact,":end 0123abcd"),"Paste rejected");
+   ProgramFlash::start=16;has(send(":help\r"),"[LONG 16383 500]");}
   has(paste("print(5)\n",":end"),"5\r\n[OK]\r\n>>> ");
   has(paste("print('\xff')\n",":end 0123abcd"),"ERROR]");
   assert(writes()==before);

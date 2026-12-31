@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 56641d66da804e86560739d23e00e5baef14880b
+git -C ../UnoPython checkout 0c1fb0db2532db09e7d2d12590ec8de005d51ed5
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -79,6 +79,7 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 
 - `tools/build_integrated.py` が両方のソースを `build/UnoOSPython` に集め、UnoPythonの `tools/build.py` でビルドします。UnoPythonのコードはこのリポジトリに複製しません。
 - `UnoOS/runtime.h`: 実行環境の小さな契約。Pythonのソースとエディタは2 KiBの作業領域を共用し、実行中だけ借ります。
+- `RuntimeHost::longBegin / longAdd / longEnd / longSave`: 作業領域に入らないプログラムを、ファームウェアの後ろの空きFlashへ順に書き、コピーせずに実行・保存します（下の「長いプログラム」）。
 - `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
 
 ## サイズ（Wi-Fi＋BLE版）
@@ -104,3 +105,16 @@ make sanitize-unopython sanitize-integrated UNOPYTHON_DIR=../UnoPython/UnoPython
 `test-integrated` は実際のスケッチの `setup()` / `loop()` を模擬のArduinoヘッダーで動かし、ファイル実行、対話モードの表示、Ctrl+C後の再実行、ADC、自動実行と中止、メモリ不足からの復帰を確認します。
 
 参照：Arduino Core DataFlashBlockDevice の公式ソース https://github.com/arduino/ArduinoCore-renesas/tree/main/libraries/BlockDevices 、ボード定義 https://github.com/arduino/ArduinoCore-renesas/blob/main/variants/UNOWIFIR4/pins_arduino.h 。
+
+## 長いプログラム
+
+2047バイトまたは96有効行を超えるプログラムは、RAMに入りません。コードFlashの最後の32 KiB（公式の無線ライブラリを使うビルドでは16 KiB）に置き、UnoPythonがそこから直接読んで実行します。
+
+- **上限**: 1つ16,383バイト、500有効行。行の表（1行4バイト）は、空いている2048バイトの作業領域に置きます。
+- **送るとき**: 1行ごとに `... ` を待ってください。Flashを書く間（1回の消去は通常数ミリ秒〜十数ミリ秒）は割り込みを止めるため、待たずに送ると文字が抜けます。KakisuteAppは待ちます。
+- **保存**: 名前・位置・長さ・CRC32だけをデータFlashの一覧に書きます。本文を書き終えてから一覧を切り替えるので、途中で電源が切れても前のプログラムが残ります。`cp` は本文を共有します。
+- **寿命**: コードFlashの書き換えは、1ブロック（2 KiB）あたり1,000回が保証の目安です。同じプログラムの再実行では書きません。変えたときは毎回次の空きへ移ります。約6.7 KBのプログラムを120回変えて実行した試験では、1ブロックの消去は最大41回でした。短いプログラムの実行ではFlashに書きません。
+- **ファームウェアの更新**: ブートローダーは書き込む範囲だけを消すので、長いプログラムは残ります。大きくなったファームウェアが重なったときは、CRCで見つけて一覧から外し、起動時に知らせます。
+- **ボードのエディタ**: `nano` / `micro` で開けるのは2047バイトまでです。長いものはKakisuteAppで編集します。
+- **古いUnoOSへ戻すとき**: 長いプログラムの入った一覧は読めません。
+- **未確認**: Flashを書く手順はRenesasのドライバーと照らし合わせ、RAMに置かれることも機械語で確認しましたが、実機では動かしていません。

@@ -24,7 +24,7 @@ int Kernel::create(int p,const char*s,bool d){if(!validName(s)||child(p,s)>=0)re
 // Flash-backed nodes retain only offsets and lengths. Two compiled-in defaults
 // are used before the first commit (no write on boot).
 #if !UNOOS_FILES
-char Kernel::fileByte(int i,size_t j) const {const auto& n=nodes[i];if(j>=n.length)return 0;if(n.offset==0xffff)return "uno\n"[j];if(n.offset==0xfffe)return "Welcome to UnoOS\n"[j];return char(h.loadByte(n.offset+j));}
+char Kernel::fileByte(int i,size_t j) const {const auto& n=nodes[i];if(j>=n.length)return 0;if(n.offset==0xffff)return "uno\n"[j];if(n.offset==0xfffe)return "Welcome to UnoOS\n"[j];if(n.offset>=LongMark)return longText(i)[j];return char(h.loadByte(n.offset+j));}
 bool Kernel::setFile(int i,const char* data,bool append){return commit(i,data,append);}
 #endif
 void Kernel::initFS(){++settingsEpoch;memset(nodes,0,sizeof(nodes));nodes[0].used=nodes[0].dir=1;int etc=create(0,"etc",true);create(0,"bin",true);create(0,"dev",true);create(0,"proc",true);create(0,"tmp",true);create(0,"home",true);int f=create(etc,"hostname",false);defaultText(f,0xffff,4);f=create(etc,"motd",false);defaultText(f,0xfffe,17);cwd=0;}
@@ -84,6 +84,12 @@ void Kernel::transfer(const char* src,const char* dst,bool move){
   if(*to!='/'||!h.copy(from,to))error("flash full, locked or write failed");
   refresh();
 #else
+  if(isLong(i)){ // both files share the text
+   int made=create(p,name,false);if(made<0){error("filesystem full");return;}
+   nodes[made].offset=nodes[i].offset;nodes[made].length=nodes[i].length;
+   if(!commit()){nodes[made]=Node{};error("flash full, locked or write failed");}
+   return;
+  }
   size_t n=nodes[i].length;for(size_t j=0;j<n;j++){work[j]=fileByte(i,j);if(!work[j]){error("file read failed");return;}}if(storageFault(i)){error("file read failed");return;}work[n]=0;
   int created=create(p,name,false);if(created<0){error("filesystem full");return;}
   if(!setFile(created,work,false)){nodes[created]=Node{};error("flash full, locked or write failed");}
@@ -125,7 +131,7 @@ FileResult Kernel::storeAt(int p,const char* b,const char* src,size_t length,boo
  size_t old=append&&i>=0?nodes[i].length:0;
  if(old+length>=FileBytes)return FileResult::TooLarge;
 #if !UNOOS_FILES
- size_t total=old+length;for(int j=0;j<Nodes;j++)if(nodes[j].used&&j!=i)total+=nodes[j].length;
+ size_t total=old+length;for(int j=0;j<Nodes;j++)if(nodes[j].used&&j!=i)total+=storedBytes(j);
  if(total>DataCapacity)return FileResult::NoSpace;
 #endif
  bool fresh=i<0;if(fresh)i=create(p,b,false);if(i<0)return FileResult::NoNodes;
@@ -134,13 +140,18 @@ FileResult Kernel::storeAt(int p,const char* b,const char* src,size_t length,boo
 }
 #if !UNOOS_FILES
 const char* Kernel::version(){return "UnoOS 0.2.1 armv7e-m RA4M1\r\n";}
-void Kernel::mountAll(){h.output("\r\nUnoOS 0.2.1 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");}
+void Kernel::mountAll(){h.output("\r\nUnoOS 0.2.1 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(damaged)h.output("長いプログラムが読めなくなったため、一覧から外しました。もう一度保存してください。\r\n");if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");}
 void Kernel::defaultText(int i,uint16_t at,uint16_t n){nodes[i].offset=at;nodes[i].length=n;}
 bool Kernel::added(int){return commit();}
 bool Kernel::erased(int i){Node previous=nodes[i];nodes[i]=Node{};if(commit())return true;nodes[i]=previous;return false;}
-void Kernel::storageInfo(){int n=0;size_t bytes=0;for(auto&x:nodes){n+=x.used!=0;if(x.used)bytes+=x.length;}fmt("FlashFS: %d/%d nodes; %d bytes max per text file\r\nData: %u/%u bytes; RAM file pool: 0 B\r\nStorage: %d B; bank: %d; %s\r\n",n,Nodes,FileBytes-1,(unsigned)bytes,(unsigned)DataCapacity,h.storeSize(),int(bank),writeLocked?"read-only":"writable");}
+void Kernel::storageInfo(){int n=0;size_t bytes=0;for(auto&x:nodes){n+=x.used!=0;if(x.used)bytes+=storedBytes(int(&x-nodes));}fmt("FlashFS: %d/%d nodes; %d bytes max per text file\r\nData: %u/%u bytes; RAM file pool: 0 B\r\nStorage: %d B; bank: %d; %s\r\n",n,Nodes,FileBytes-1,(unsigned)bytes,(unsigned)DataCapacity,h.storeSize(),int(bank),writeLocked?"read-only":"writable");
+ if(longCapacity()){int full=0;for(uint32_t m=blocksInUse();m;m&=m-1)full++;fmt("Long programs: %d/%d KiB used\r\n",full*2,(AreaBlocks-h.areaFirst())*2);}
+}
 void Kernel::formatAll(){if(h.storeSize()!=2*BankBytes){error("unsupported storage size");return;}for(int i=0;i<2*BankBytes;i+=BlockBytes)if(!h.eraseBlock(i)){bank=-1;initFS();writeLocked=true;error("format failed; reboot required");return;}bank=-1;generation=0;writeLocked=false;initFS();if(commit())out("Formatted\r\n");else{writeLocked=true;error("format failed; reboot required");}}
 bool Kernel::blankStorage(){if(h.storeSize()!=2*BankBytes)return false;for(int i=0;i<2*BankBytes;i++)if(h.loadByte(i)!=255)return false;return h.storeSize()==2*BankBytes;}
+uint32_t Kernel::areaSum(size_t first,size_t length) const {
+ uint32_t c=~0u;for(const char* p=h.area(int(first)*AreaBlock);length--;)c=crcByte(c,uint8_t(*p++));return ~c;
+}
 bool Kernel::mount(int base,bool apply){
  int cap=h.storeSize();if(base<0||base+11>cap||h.loadByte(base)!=0xa5||h.loadByte(base+1)!='U'||h.loadByte(base+2)!='O')return false;
  int ver=h.loadByte(base+4);bool modern=ver==3&&h.loadByte(base+3)=='F';if(!modern&&(base||h.loadByte(3)!='S'||(ver!=1&&ver!=2)))return false;
@@ -150,19 +161,25 @@ bool Kernel::mount(int base,bool apply){
  uint32_t c=~0u,stored=0,seq=0;for(int i=0;i<4;i++){stored|=uint32_t(h.loadByte(base+5+i))<<(8*i);if(modern)seq|=uint32_t(h.loadByte(base+11+i))<<(8*i);}
  if(modern)for(int i=9;i<15;i++)c=crcByte(c,h.loadByte(base+i));
  // Checksum and decode in a single sequential pass. Publish only after both succeed.
- Node m[Nodes]{};int pos=base+start,end=base+total;
+ Node m[Nodes]{};bool lost=false;int pos=base+start,end=base+total;
  auto get=[&](){uint8_t v=h.loadByte(pos++);c=crcByte(c,v);return v;};
  for(auto& n:m){if(end-pos<Meta+(ver==1?OldBytes:2))return false;uint8_t used=get(),dir=get(),parent=get();
-  if(used>1||dir>1||(used&&parent>=Nodes))return false;
-  n.used=used;n.dir=dir;n.parent=used?parent:0;for(char& x:n.name)x=char(get());
+  if(used>(modern?2:1)||dir>1||(used&&parent>=Nodes))return false;
+  n.used=used!=0;n.dir=dir;n.parent=used?parent:0;for(char& x:n.name)x=char(get());
   if(ver==1){n.offset=pos;for(int i=0;i<OldBytes;i++){uint8_t v=get();if(v&&n.length==i)++n.length;}if(n.used&&n.length==OldBytes)return false;}
+  else if(used==2){ // a long program: first block and checksum
+   n.length=get();n.length|=uint16_t(get())<<8;if(end-pos<LongNote||dir)return false;
+   const size_t first=get();uint32_t sum=0;for(int i=0;i<4;i++)sum|=uint32_t(get())<<(8*i);
+   n.offset=uint16_t(LongMark|(first&(AreaBlocks-1)));
+   if(first>=size_t(AreaBlocks)||!longFits(first,n.length)||areaSum(first,n.length)!=sum){n=Node{};lost=true;}
+  }
   else{n.length=get();n.length|=uint16_t(get())<<8;n.offset=pos;if(n.length>=FileBytes||n.length>end-pos||(!n.used&&n.length))return false;for(int i=0;i<n.length;i++)if(!get())return false;}
   if((n.used&&!memchr(n.name,0,NameBytes))||(n.used&&n.dir&&n.length))return false;
  }
  if(pos!=end||~c!=stored||h.storeSize()!=cap||m[0].used!=1||m[0].dir!=1||m[0].parent!=0)return false;
  for(int i=1;i<Nodes;i++){auto& n=m[i];if(!n.used)continue;if(!validName(n.name)||n.parent>=Nodes||!m[n.parent].used||!m[n.parent].dir)return false;for(int j=1;j<i;j++)if(m[j].used&&m[j].parent==n.parent&&eq(m[j].name,n.name))return false;int p=i,k=0;while(p&&k++<Nodes){if(p>=Nodes||!m[p].used||m[p].parent>=Nodes)return false;p=m[p].parent;}if(p)return false;}
  const char* roots[]={"dev","proc","bin"};for(auto s:roots){bool found=false;for(int i=1;i<Nodes;i++)if(m[i].used&&m[i].parent==0&&eq(m[i].name,s)&&m[i].dir){found=true;for(int j=1;j<Nodes;j++)if(m[j].used&&m[j].parent==i)return false;}if(!found)return false;}
- if(apply){++settingsEpoch;memcpy(nodes,m,sizeof(nodes));bank=modern?base/BankBytes:0;generation=seq;writeLocked=!modern&&total>BankBytes;if(cwd>=Nodes||!nodes[cwd].used||!nodes[cwd].dir)cwd=0;}
+ if(apply){damaged=lost;++settingsEpoch;memcpy(nodes,m,sizeof(nodes));bank=modern?base/BankBytes:0;generation=seq;writeLocked=!modern&&total>BankBytes;if(cwd>=Nodes||!nodes[cwd].used||!nodes[cwd].dir)cwd=0;}
  return true;
 }
 bool Kernel::load(){
@@ -178,7 +195,7 @@ bool Kernel::commitBytes(int changed,const char* data,size_t added,bool append){
  if(writeLocked||h.storeSize()!=2*BankBytes)return false;
  size_t old=changed>=0&&append?nodes[changed].length:0;
  if(old+added>=FileBytes)return false;
- size_t total=Fixed;for(int i=0;i<Nodes;i++)if(nodes[i].used)total+=i==changed?old+added:nodes[i].length;
+ size_t total=Fixed;for(int i=0;i<Nodes;i++)if(nodes[i].used)total+=i==changed?old+added:storedBytes(i);
  if(total>BankBytes)return false;
  // Avoid flash wear on unchanged editor saves.
  if(changed>=0&&!append&&nodes[changed].length==added&&bank>=0&&nodes[changed].offset>=Header&&nodes[changed].offset<2*BankBytes){bool same=true;for(size_t j=0;j<added;j++)if(fileByte(changed,j)!=data[j]){same=false;break;}if(same)return h.storeSize()==2*BankBytes;}
@@ -190,10 +207,15 @@ bool Kernel::commitBytes(int changed,const char* data,size_t added,bool append){
  auto emit=[&](size_t limit,auto onByte){
   size_t pos=Header;
   auto put=[&](uint8_t v){return onByte(pos++,v)&&pos<limit;};
-  for(int i=0;i<Nodes;i++){auto& n=nodes[i];if(!put(n.used)||!put(n.dir)||!put(n.parent))return;
+  for(int i=0;i<Nodes;i++){auto& n=nodes[i];const bool far=isLong(i)&&i!=changed;if(!put(far?2:n.used)||!put(n.dir)||!put(n.parent))return;
    for(char x:n.name)if(!put(uint8_t(x)))return;
    size_t length=n.used?(i==changed?old+added:n.length):0;
    if(!put(uint8_t(length))||!put(uint8_t(length>>8)))return;
+   if(far){const uint8_t first=n.offset&(AreaBlocks-1);const uint32_t sum=areaSum(first,n.length);
+    if(!put(first))return;
+    for(int b=0;b<4;b++)if(!put(uint8_t(sum>>(8*b))))return;
+    continue;
+   }
    for(size_t j=0;j<length;j++){uint8_t v=uint8_t(i==changed&&j>=old?data[j-old]:fileByte(i,j));if(!v){sourceOk=false;return;}if(!put(v))return;}
   }
  };
@@ -223,7 +245,11 @@ bool Kernel::commitBytes(int changed,const char* data,size_t added,bool append){
 }
 bool Kernel::save(){return !writeLocked&&(bank>=0||commit());}
 #endif
-void Kernel::boot(){if(ed.active&&!ed.simple)h.output("\x1b[?2004l\x1b[?25h");if(runtimeActive)finishRuntime(RuntimeStop::Reset,false);started=h.now();autorunPending=false;bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=batching=drawPending=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;browserDir=0;simpleUI=true;editReset();mountAll();showMenu();offerAutorun();prompt();}
+void Kernel::boot(){if(ed.active&&!ed.simple)h.output("\x1b[?2004l\x1b[?25h");if(runtimeActive)finishRuntime(RuntimeStop::Reset,false);started=h.now();autorunPending=false;bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=batching=drawPending=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;
+#if !UNOOS_FILES
+ upload=Upload{};damaged=false;
+#endif
+ browserDir=0;simpleUI=true;editReset();mountAll();showMenu();offerAutorun();prompt();}
 void Kernel::prompt(){
  if(menuPage){h.output(menuPage==4?"ファイル名 > ":"選択 > ");shellCols=menuPage==4?66:72;return;}
  char b[96];path(cwd,b,sizeof(b));size_t n=strlen(b),cells=utf8::cells(b,0,n);
