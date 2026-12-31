@@ -66,7 +66,7 @@ Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のス
 
 ## 書き込みと使用方法
 
-Arduino IDE 2 のボードマネージャーで Arduino UNO R4 Boards をインストールし、`UnoOS/UnoOS.ino` を開き、Arduino UNO R4 WiFi を選択して通常の書き込みを行います。Core内蔵の DataFlashBlockDevice API を使用（追加ライブラリ不要を想定）。本環境には Arduino CLI/ARM ツールチェーンと実機がなく、ボード向けビルド・動作は未確認です。
+Arduino IDE 2 のボードマネージャーで Arduino UNO R4 Boards をインストールし、`UnoOS/UnoOS.ino` を開き、Arduino UNO R4 WiFi を選択して通常の書き込みを行います。Core内蔵の DataFlashBlockDevice API を使用（追加ライブラリ不要を想定）。本ローカル環境には Arduino CLI/ARM ツールチェーンと実機がありませんが、GitHub Actionsで独立版のUNO R4 WiFi向けコンパイル・リンクに成功しました。書き込み・実機動作は未確認です。
 
 ```sh
 arduino-cli core update-index
@@ -233,6 +233,17 @@ v0.1.8 → v0.1.9 当時のホスト `-Os -fstack-usage` の関数単体見積�
 
 v0.2.0の同一ベンチマークでは、保存時・起動時のFlash読み出し回数、cat呼出し回数、貼り付け時の転送量を維持（起動の出力呼出しのみ6→7、総バイト数は同じ）。ホスト `-Os` のオブジェクトtext合計は62,696→69,285 B（約10.5%増）。editInput 112 B、mount 864 B、commitBytes 1,312 Bの関数単体スタック見積りは同じです。ARMでは実際にビルドして確認する必要があります。
 
+### Arduino UNO R4 WiFi 向け実ビルド（独立版）
+
+[GitHub Actionsの検証結果](https://github.com/physics11688/UnoOS/actions/runs/52922180661)（v0.2.0のコードコミット `4689098b56873c4981d9835cfcda997a313a005f`、Arduino Renesas Core 1.6.0）：
+
+| リソース | 使用量 | 上限 |
+|---|---:|---:|
+| プログラムFlash | 105,896 B（40%） | 262,144 B |
+| 静的RAM | 11,380 B（34%） | 32,768 B |
+
+同じCIでホスト通常版・拡張版・ASan/UBSan・実UnoPython統合試験・ベンチマークも成功しました。静的RAM差し引き21,388 Bはスタック・ヒープ等にも使用されます。UnoPythonはリンクしていない独立版の結果です。UnoPython単体とUnoOS単体を単純加算すると共通Arduino Coreを重複計上するため、統合ファームウェアの実測値にはなりません。実機への書き込みは行っていません。
+
 ### 再現可能なホストテスト
 
 ```sh
@@ -244,7 +255,7 @@ make sim
 ./uno_sim
 ```
 
-`make board` は Arduino CLI と Renesas Core 1.6.0 を導入した環境で独立版をコンパイルします。書き込みは行いません。統合試験用のUnoPythonは独立版Arduinoスケッチには含まれません。
+`make board` は Arduino CLI と Renesas Core 1.6.0 を導入した環境で独立版をコンパイルします。書き込みは行いません。統合試験用のUnoPythonは独立版Arduinoスケッチには含まれません。[Actions](https://github.com/physics11688/UnoOS/actions) ではホスト試験とこの独立版ボードコンパイルが自動実行されます。
 
 シミュレータでも起動時に日本語メニューが出ます。既定の簡単モードはEnterで操作します。シミュレータのストレージはプロセス内メモリで、`reboot` では保持されますがプロセス終了で消えます。Unix端末ではCtrl+]で終了。Windowsでのホストテストは未実施。
 
