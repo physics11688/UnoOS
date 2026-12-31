@@ -6,7 +6,7 @@ UNOPYTHON_DIR ?= ../UnoPython/UnoPython
 PY_CPP := $(wildcard $(UNOPYTHON_DIR)/*.cpp)
 PY_DEFS := -DUNOPYTHON_RADIO=2 -DUNOPYTHON_SMALL_MATH=1
 SAN := -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
-.PHONY: test roomy sanitize bench sim test-unopython sanitize-unopython board clean
+.PHONY: test roomy sanitize bench sim test-unopython sanitize-unopython test-integrated sanitize-integrated integrated board clean
 
 test: test_uno test_runtime
 	./test_uno
@@ -25,6 +25,16 @@ sanitize:
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test_san
 	$(CXX) $(SAN) -IUnoOS $(CORE) tests/test_runtime.cpp -o test_runtime_san
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test_runtime_san
+# The integrated sketch on fake board headers from the UnoPython checkout.
+SKETCH_SRC = -DUNOPYTHON_RADIO=0 -DUNOPYTHON_SMALL_MATH=1 -IUnoOS -Iintegration -I"$(UNOPYTHON_DIR)" -I"$(UNOPYTHON_DIR)/../tests/stubs" $(CORE) $(PY_CPP) tests/test_integrated.cpp
+test-integrated:
+	$(CXX) -std=c++17 -O2 $(SKETCH_SRC) -o test_integrated
+	./test_integrated
+sanitize-integrated:
+	$(CXX) $(SAN) $(SKETCH_SRC) -o test_integrated_san
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test_integrated_san
+integrated:
+	python3 tools/build_integrated.py --unopython "$(UNOPYTHON_DIR)/.."
 test-unopython:
 	test -f "$(UNOPYTHON_DIR)/UnoVM.h" || { echo 'Set UNOPYTHON_DIR to the separately checked-out UnoPython/UnoPython directory'; exit 1; }
 	$(CXX) -std=c++17 -O2 $(PY_DEFS) -IUnoOS -Iintegration -I"$(UNOPYTHON_DIR)" $(CORE) $(PY_CPP) tests/test_unopython.cpp -o test_unopython
@@ -41,4 +51,4 @@ sim:
 board:
 	arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi UnoOS
 clean:
-	rm -f test_uno test_runtime test_roomy test_runtime_roomy test_san test_runtime_san test_unopython test_unopython_san bench uno_sim
+	rm -f test_uno test_runtime test_roomy test_runtime_roomy test_san test_runtime_san test_unopython test_unopython_san test_integrated test_integrated_san bench uno_sim

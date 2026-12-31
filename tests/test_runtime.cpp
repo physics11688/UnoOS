@@ -142,5 +142,28 @@ int main(){
  pk.run("rm /tmp/overflow");pk.run("micro /tmp/manual");pkeys("\x05indent\nif True:\n    pass\nprint(1)\x13\x11");
  paste.outputText.clear();pk.run("cat /tmp/manual");assert(paste.outputText=="if True:\r\n    pass\r\nprint(1)");
  std::puts("PASS: Python-safe bracketed paste, CRLF and UTF-8, no embedded shortcuts, overflow, manual autoindent toggle");
+ // /home/main.py starts by itself after a cancellable delay, only when it can run.
+ {Disk e;MockRuntime rt;uno::Kernel m(e,&rt);m.boot();e.clock+=5000;m.tick();assert(!rt.starts);
+  m.run("echo 'print(1)' > /home/main.py");
+  auto boot=[&]{rt.starts=0;e.outputText.clear();m.boot();return e.outputText.find(u8"自動実行します")!=std::string::npos;};
+  assert(boot());e.clock+=1999;m.tick();assert(!rt.starts);e.clock+=1;m.tick();
+  assert(rt.starts==1&&!rt.interactive&&rt.source=="print(1)\n");
+  m.input(3);assert(rt.last==RuntimeStop::Interrupted);e.clock+=9000;m.tick();assert(rt.starts==1);
+  // The cancelling key is swallowed (here it would open the Python REPL) ...
+  assert(boot());m.input('9');assert(e.outputText.find(u8"中止しました")!=std::string::npos);
+  e.clock+=9000;m.tick();m.input('\r');m.input('\n');assert(!rt.starts);
+  // ... Enter does not answer twice, and an arrow key arrives complete.
+  assert(boot());m.input('\r');e.outputText.clear();m.input('\n');assert(e.outputText.empty());
+  assert(boot());for(char c:std::string("\x1b[A"))m.input(c);e.outputText.clear();m.run("pwd");assert(e.outputText=="/\r\n");
+  // Nothing is announced for an empty file, a directory or without a runtime.
+  m.run("rm /home/main.py");m.run("touch /home/main.py");assert(!boot());
+  m.run("rm /home/main.py");m.run("mkdir /home/main.py");assert(!boot());
+  m.run("rm /home/main.py");m.run("echo 'print(1)' > /home/main.py");
+  uno::Kernel none(e);e.outputText.clear();none.boot();e.clock+=9000;none.tick();assert(e.outputText.find("main.py")==std::string::npos);
+  // The clock may wrap during the delay.
+  e.clock=0xfffffff0u;assert(boot());m.tick();assert(!rt.starts);e.clock+=2000;m.tick();assert(rt.starts==1);m.input(3);
+  // An interrupted run is reported as such, not as an error.
+  rt.nextTick=RuntimeState::Interrupted;m.run("python /home/main.py");e.outputText.clear();m.tick();
+  assert(rt.last==RuntimeStop::Interrupted&&e.outputText.find(u8"中断しました")!=std::string::npos);}
  std::printf("Host sizeof(Kernel): %zu B\n",sizeof(k));
 }

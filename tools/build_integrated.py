@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Build UnoOS and UnoPython as one UNO R4 WiFi firmware.
+
+The sources of both checkouts are copied into build/UnoOSPython, then compiled
+with UnoPython's own build tool (same pinned toolchain and compact settings).
+Options that are not listed here are passed on to it, for example --port COM5,
+--profile wifi or --direct-radio.
+"""
+import argparse
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+SKETCH = ROOT / "build" / "UnoOSPython"
+
+
+def assemble(unopython, sketch=SKETCH):
+    """Collect one Arduino sketch; refuse file names that both projects use."""
+    source = unopython / "UnoPython"
+    if not (source / "UnoBoardIO.h").is_file():
+        raise SystemExit(f"UnoBoardIO.h not found in {source}; use an UnoPython version made for UnoOS")
+    files = [path for folder in (ROOT / "UnoOS", source)
+             for path in sorted(folder.iterdir()) if path.suffix in (".cpp", ".h")]
+    files += [ROOT / "integration/UnoPythonRuntime.h", ROOT / "integration/UnoOSPython.ino"]
+    # Compare without case: Windows and macOS would silently overwrite.
+    names = [path.name.lower() for path in files]
+    clash = sorted({name for name in names if names.count(name) > 1})
+    if clash:
+        raise SystemExit(f"file names used twice: {', '.join(clash)}")
+    if sketch.exists():
+        shutil.rmtree(sketch)
+    sketch.mkdir(parents=True)
+    for path in files:
+        shutil.copy(path, sketch)
+    return sketch
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--unopython", type=Path, default=ROOT.parent / "UnoPython", help="UnoPython checkout (default: next to this one)")
+    parser.add_argument("--assemble-only", action="store_true", help="only create the sketch directory")
+    args, rest = parser.parse_known_args()
+    unopython = args.unopython.resolve()
+    sketch = assemble(unopython)
+    print(f"Sketch: {sketch}", flush=True)
+    if not args.assemble_only:
+        # Later options win, so --output can still be overridden.
+        command = [sys.executable, unopython / "tools/build.py", "--sketch", sketch,
+                   "--output", ROOT / "build/firmware", *rest]
+        sys.exit(subprocess.run([str(part) for part in command]).returncode)
+
+
+if __name__ == "__main__":
+    main()

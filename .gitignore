@@ -30,3 +30,7 @@
 /optimized_full.log
 /roomy_full.log
 /sanitized_full.log
+/build/
+/test_integrated
+/test_integrated_san
+__pycache__/

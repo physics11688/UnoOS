@@ -25,6 +25,25 @@ FileResult Kernel::writeText(const char* path,const char* src,size_t length){
  if(!utf8::valid(src,length,true))return FileResult::InvalidText;
  return storeText(path,src,length);
 }
+// Like MicroPython, a saved main.py starts at power-on. The delay leaves time to
+// stop a program that would otherwise lock the user out at every boot.
+void Kernel::offerAutorun(){
+ int i=runtime?resolve(AutorunFile):-1;
+ if(i<0||nodes[i].dir||!nodes[i].length)return;
+ autorunPending=true;autorunAt=h.now()+AutorunDelay;
+ h.output("\r\nmain.py を2秒後に自動実行します。何かキーを押すと中止します。\r\n");
+}
+void Kernel::autorunTick(){
+ if(int32_t(h.now()-autorunAt)<0)return;
+ autorunPending=false;h.output("\r\n");startRuntime(AutorunFile);
+ if(!runtimeActive)prompt();
+}
+// Consume the key that cancels, so it cannot also choose a menu entry. An escape
+// sequence has to reach the shell complete.
+bool Kernel::cancelAutorun(char c){
+ autorunPending=false;sawCR=c=='\r';
+ h.output("\r\n自動実行を中止しました。\r\n");prompt();return c!=27;
+}
 void Kernel::startRuntime(const char* file){
  if(!runtime){error("Python runtime not installed");h.output("Python処理系はまだ組み込まれていません。UnoOS単体版です。\r\n");return;}
  // Do not let an OS GPIO task contend with the language runtime. Non-GPIO
@@ -45,7 +64,7 @@ void Kernel::startRuntime(const char* file){
 }
 void Kernel::runtimeState(RuntimeState state,bool promptAfter){
  if(state==RuntimeState::Running)return;
- finishRuntime(state==RuntimeState::Finished?RuntimeStop::Finished:RuntimeStop::Failed,promptAfter);
+ finishRuntime(state==RuntimeState::Finished?RuntimeStop::Finished:state==RuntimeState::Interrupted?RuntimeStop::Interrupted:RuntimeStop::Failed,promptAfter);
 }
 void Kernel::finishRuntime(RuntimeStop reason,bool promptAfter){
  if(!runtimeActive)return;

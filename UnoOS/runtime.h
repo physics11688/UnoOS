@@ -9,7 +9,7 @@ namespace uno {
 enum class FileResult : uint8_t {
   Ok, Missing, InvalidPath, Directory, ReadOnly, TooLarge, InvalidText, NoNodes, NoSpace, IoError, Busy
 };
-enum class RuntimeState : uint8_t { Running, Finished, Failed };
+enum class RuntimeState : uint8_t { Running, Finished, Failed, Interrupted };
 enum class RuntimeStop : uint8_t { Finished, Failed, Interrupted, Reset };
 
 struct RuntimeHost {

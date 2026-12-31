@@ -47,7 +47,7 @@ int main(){
  // Interrupt inside the synchronous VM via UnoIO::interrupted (simulated).
  run("micro /tmp/loop.py");keys("\x1b[200~while True:\n    pass\n\x1b[201~\x13\x11");
  h.interruptAfter=20;h.checks=0;run("python /tmp/loop.py");k.tick();
- assert(h.log.find("KeyboardInterrupt")!=std::string::npos&&h.checks>=20);h.interruptAfter=-1;
+ assert(h.log.find("KeyboardInterrupt")!=std::string::npos&&h.log.find(u8"中断しました")!=std::string::npos&&h.checks>=20);h.interruptAfter=-1;
  run("pwd");assert(h.log=="/\r\n");
  // Edit a valid near-2 KiB source; use short comment lines within VM MAXLINE.
  run("micro /home/big.py");std::string big="print(12345)\n";while(big.size()+81<uno::FileBytes)big+="#"+std::string(79,'x')+"\n";

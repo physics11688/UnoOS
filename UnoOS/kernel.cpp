@@ -192,7 +192,7 @@ bool Kernel::commitBytes(int changed,const char* data,size_t added,bool append){
  return mount(target,true);
 }
 bool Kernel::save(){return !writeLocked&&(bank>=0||commit());}
-void Kernel::boot(){if(ed.active&&!ed.simple)h.output("\x1b[?2004l\x1b[?25h");if(runtimeActive)finishRuntime(RuntimeStop::Reset,false);started=h.now();bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=batching=drawPending=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;browserDir=0;simpleUI=true;editReset();h.output("\r\nUnoOS 0.2.1 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");showMenu();prompt();}
+void Kernel::boot(){if(ed.active&&!ed.simple)h.output("\x1b[?2004l\x1b[?25h");if(runtimeActive)finishRuntime(RuntimeStop::Reset,false);started=h.now();autorunPending=false;bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=batching=drawPending=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;browserDir=0;simpleUI=true;editReset();h.output("\r\nUnoOS 0.2.1 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");showMenu();offerAutorun();prompt();}
 void Kernel::prompt(){
  if(menuPage){h.output(menuPage==4?"ファイル名 > ":"選択 > ");shellCols=menuPage==4?66:72;return;}
  char b[96];path(cwd,b,sizeof(b));size_t n=strlen(b),cells=utf8::cells(b,0,n);
@@ -248,8 +248,9 @@ void Kernel::complete(){
  if(common>len||count==1){memcpy(line+len,first+len,common-len);len=common;if(count==1&&len+1<LineBytes)line[len++]=' ';line[len]=0;cursor=len;shellDraw();}
  else{h.output("\r\n");for(const char* p=commands;*p;){size_t n=strcspn(p," ");if(n>=len&&!strncmp(p,line,len))fmt("%.*s ",(int)n,p);p+=n;if(*p)p++;}h.output("\r\n");shellDraw();}
 }
-void Kernel::tick(){if(runtimeActive){runtimeState(runtime->tick(),true);return;}uint32_t n=h.now();for(auto&t:tasks)if(t.used&&int32_t(n-t.due)>=0){t.due=n+t.interval;t.count++;if(t.kind==1){t.state=!t.state;h.digital(t.pin,t.state);}}if(script.active)scriptTick();}
+void Kernel::tick(){if(autorunPending)autorunTick();if(runtimeActive){runtimeState(runtime->tick(),true);return;}uint32_t n=h.now();for(auto&t:tasks)if(t.used&&int32_t(n-t.due)>=0){t.due=n+t.interval;t.count++;if(t.kind==1){t.state=!t.state;h.digital(t.pin,t.state);}}if(script.active)scriptTick();}
 void Kernel::input(char c){
+ if(autorunPending&&cancelAutorun(c))return;
  if(runtimeActive){
   if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=false;
   if(c==3)finishRuntime(RuntimeStop::Interrupted,true);
@@ -294,7 +295,7 @@ void Kernel::input(char c){
  bool atEnd=cursor==len;memmove(line+cursor+n,line+cursor,len-cursor+1);memcpy(line+cursor,shellUtf.buf,n);len+=n;cursor=utf8::ceilBoundary(line,len,cursor+n);
  if(atEnd&&utf8::cells(line,0,len)<=shellCols-2u)h.output(shellUtf.buf);else shellDraw();
 }
-void Kernel::run(const char*s){if(runtimeActive){error("runtime active; use Ctrl+C to stop");return;}if(script.active){error("script running; Ctrl+C to stop");return;}if(ed.active){error("editor active; use terminal input");return;}if(!utf8::valid(s,strlen(s))){error("invalid UTF-8 command");return;}if(strlen(s)>=LineBytes){error("line too long");return;}char b[LineBytes];strcpy(b,s);execute(b);}
+void Kernel::run(const char*s){autorunPending=false;if(runtimeActive){error("runtime active; use Ctrl+C to stop");return;}if(script.active){error("script running; Ctrl+C to stop");return;}if(ed.active){error("editor active; use terminal input");return;}if(!utf8::valid(s,strlen(s))){error("invalid UTF-8 command");return;}if(strlen(s)>=LineBytes){error("line too long");return;}char b[LineBytes];strcpy(b,s);execute(b);}
 // Lexer with quote/escape support and one output redirection.
 void Kernel::execute(char*s){
  char* argv[16];int argc=0;char* w=s;bool red=false,append=false;pathBuf[0]=0;commandError=false;
@@ -344,8 +345,8 @@ void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*
  "echo TEXT > FILE | echo TEXT >> FILE\r\n"
  "cp SRC DEST | mv SRC DEST | grep [-n] TEXT FILE\r\n"
  "wc FILE | head/tail [-n N] FILE\r\n"
- "python [FILE]: optional language runtime (not bundled)\r\n"
- "sh FILE: sleep MS; repeat N / end; let NAME = VALUE; if VALUE >= VALUE / else / endif\r\n");}
+  "sh FILE: sleep MS; repeat N / end; let NAME = VALUE; if VALUE >= VALUE / else / endif\r\n");
+ out(runtime?"python [FILE]: run FILE or start the REPL; /home/main.py runs at boot\r\n":"python: not included in this firmware\r\n");}
  else if(is("uname")){if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out("UnoOS 0.2.1 armv7e-m RA4M1\r\n");}
  else if(is("uptime")){if(args(1,1))fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
  else if(is("pwd")){if(!args(1,1))return;char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}

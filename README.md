@@ -1,6 +1,6 @@
 # UnoOS v0.2.1 — はじめてのArduino OS
 
-Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のスケッチとして動作し、内蔵 ESP32-S3 の純正ファームウェアやブートローダーを変更しません。v0.2は、別リポジトリの [UnoPython](https://github.com/physics11688/UnoPython) との統合に備えたバージョンです。独立版にも日本語メニュー、sh、micro/nano、FlashFSが含まれます。
+Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のスケッチとして動作し、内蔵 ESP32-S3 の純正ファームウェアやブートローダーを変更しません。別リポジトリの [UnoPython](https://github.com/physics11688/UnoPython) を組み込んだ[統合版](#unopythonとの統合版)もビルドできます。独立版にも日本語メニュー、sh、micro/nano、FlashFSが含まれます。
 
 ## はじめて使う人へ
 
@@ -213,7 +213,7 @@ nano は Ctrl+O 保存、Ctrl+X 終了、Ctrl+K 切り取り、Ctrl+U 貼り付�
 
 ## RAMとテスト
 
-ホスト x86-64 GCC の `sizeof(Kernel)` は **4,176 B**（v0.2.0: 4,168 B、v0.1.9: 4,144 B、v0.1.8: 4,312 B）。差分描画状態の追加は8 B。本文・クリップボード・リダイレクト・コピー・sh・Pythonソースの共有2 KiB作業領域を維持しています。ファイル最大長2,047 B、データFlashの総容量3,384 Bは変更しません。
+ホスト x86-64 GCC の `sizeof(Kernel)` は **4,184 B**（v0.2.1: 4,176 B、v0.2.0: 4,168 B、v0.1.9: 4,144 B、v0.1.8: 4,312 B）。差分描画状態の追加は8 B。本文・クリップボード・リダイレクト・コピー・sh・Pythonソースの共有2 KiB作業領域を維持しています。ファイル最大長2,047 B、データFlashの総容量3,384 Bは変更しません。
 
 ### v0.2.1 — 高速化とデータ保護
 
@@ -279,39 +279,77 @@ make sim
 ./uno_sim
 ```
 
-`make board` は Arduino CLI と Renesas Core 1.6.0 を導入した環境で独立版をコンパイルします。書き込みは行いません。統合試験用のUnoPythonは独立版Arduinoスケッチには含まれません。[Actions](https://github.com/physics11688/UnoOS/actions) ではホスト試験とこの独立版ボードコンパイルが自動実行されます。
+`make board` は Arduino CLI と Renesas Core 1.6.0 を導入した環境で独立版をコンパイルします。書き込みは行いません。[Actions](https://github.com/physics11688/UnoOS/actions) ではホスト試験、独立版と統合版のボードコンパイルが自動実行されます。
 
 シミュレータでも起動時に日本語メニューが出ます。既定の簡単モードはEnterで操作します。シミュレータのストレージはプロセス内メモリで、`reboot` では保持されますがプロセス終了で消えます。Unix端末ではCtrl+]で終了。Windowsでのホストテストは未実施。
 
-## UnoPythonとの統合（v0.2 試験）
+## UnoPythonとの統合版
 
-**このリリースは統合準備＋ホスト統合試作です。標準ArduinoスケッチにはPython VMを同梱しません。** 独立版で `python` を実行すると、未搭載であることを日本語で案内します。VMを登録した場合だけ、メニュー9（Pythonを使う）が表示されます。エディタで保存したファイルを `python /home/hello.py` で実行し、`python` で対話モードに入れます。
+UnoOSとUnoPythonを1つのファームウェアにしたものです。ボード上のエディタで `.py` を書いて保存し、`python /home/hello.py` で実行、`python` で対話モード（`exit()` で終了）に入れます。メニューにも「9 Pythonを使う」が出ます。UnoPythonなしの独立版（`UnoOS/UnoOS.ino`）もこれまでどおり使えます。
 
-```text
-UnoOS                (メニュー、シェル、micro、FlashFS、入力の排他管理)
-  LanguageRuntime   (begin / input / tick / end)
-    UnoPythonRuntime (任意の参照アダプター)
-      UnoVM          (別リポジトリ)
-      UnoIO          (ハードウェア依存アダプター)
-```
+### ビルドと書き込み
 
-- `UnoOS/runtime.h`: 実行環境の小さな契約。実行中だけ共有作業領域を借り、終了後はポインタを保持しません。VMは同時にエディタを使えません。
-- `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。成功時だけ保存し、容量・不正入力・禁止パス・I/Oエラーを通知。データFlashの生アクセスやEEPROMの別管理は提供しません。読み込みのパス/容量エラーでは呼出し元のバッファは不変、不正テキスト/I/O障害時には空にします。
-- `integration/UnoPythonRuntime.h`: 0.10の実VMを使う任意の参照アダプター（ファイル実行と1行REPL）。`exit()` / `:quit` で終了。既存UnoPython単体のEEPROM自動実行・`:save` / `:load` / `:erase`・`:paste` は持ち込みません。ファイル作成と保存はUnoOSから行います。
-- `Kernel(board, &pythonRuntime)` の形で組み込む設計です。ボード用UnoIO・無線ライブラリ統合は次段階。実VM処理は同期的で、コールバック内の無限ループや通信待機はUnoIOの割り込み処理で中断できるようにする必要があります。ホスト試験では模擬インタラプトを使います。実機でのCtrl+C、ADC分解能の切替、無線・GPIO・Servoの所有権、全体のRAM/ROM/スタックは未確認です。
-- PythonモードにはGPIO点滅タスクが動いていない時だけ入れます。その他のOSタスクは一時停止し、終了時に再スケジュール（遅延分を連続実行しない）。Ctrl+CはVMコールバックの外でUnoOSへ戻ります。Python側のピン状態やWi-Fi接続を全て元に戻す保証はありません。
-
-### 実VMを使うホスト統合試験
-
-別リポジトリを同じPCに取得します（検証コミットを固定）。VMのソースはUnoOSに複製・同梱しません。
+Arduino CLIとPython 3が必要です。UnoPythonを隣に取得し、コマンド1つでビルドします。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 2917654aeb362c179031b133d0d3fb2eed44b088
-make test-unopython UNOPYTHON_DIR=../UnoPython/UnoPython
-make sanitize-unopython UNOPYTHON_DIR=../UnoPython/UnoPython
+git -C ../UnoPython checkout 8a64c0fc8b93dce155e27aed69bc1b5868ce96bd
+python3 tools/build_integrated.py --port COM5
 ```
 
-検証した内容：実UnoVMの計算、ループ、日本語出力、模擬GPIO、変数を保持するREPL、エラー、模擬Ctrl+C、2,038 Bのファイル実行。テスト用UnoIOは通信を実装しません。VM本体6,416 B、参照アダプター48 B、Kernel 4,168 B（x86-64 GCC、Wi-Fi＋BLE構成のVM）。これらはオブジェクトサイズであり、実機の合計RAM消費ではありません。
+`--port COM5` を外すとビルドだけ行います。`--profile wifi` / `--profile ble` で無線を片方に絞れます。`--direct-radio` は最小サイズの実験版です。
+
+**UnoPython単体版からの書き換え**：`:save` したプログラムは引き継がれません。同じデータFlashを使うため、UnoOSは中身を守って読み取り専用で起動します。元のコードがPCにあることを確かめてから `format YES` で初期化してください。
+
+### 使い方の違い
+
+| UnoPython単体版 | 統合版 |
+|---|---|
+| `:paste` で転送 | `micro /home/hello.py` に貼り付けて Ctrl+S |
+| `:run` | `python /home/hello.py` |
+| `:save`（電源オンで自動実行） | `/home/main.py` という名前で保存 |
+| `:erase` | `rm /home/main.py`（または `mv` で別名にする） |
+| `tools/upload.py` | 未対応 |
+
+- `/home/main.py` があると、起動の2秒後に自動実行します。その間に何かキーを押すと中止します。
+- 実行中のCtrl+Cはそのプログラムだけを止めます。次の実行や対話モードには影響しません。
+- PythonモードにはGPIO点滅タスクが動いていない時だけ入れます。その他のOSタスクは一時停止し、終了時に再スケジュールします。終了時にサーボとBLEは停止しますが、GPIOの出力とWi-Fi接続は残ります。
+- ADCは14 bitで測り、`adc` コマンドでは従来どおり0〜1023、Pythonの `read_u16()` では0〜65535で表示します。
+- 関数・ブロック・かっこの入れ子でメモリが足りなくなると、`not enough memory for this nesting` で停止しシェルに戻ります。
+
+### 構成
+
+```text
+UnoOS                (メニュー、シェル、micro、FlashFS、入力の排他管理)
+  BoardHAL           (独立版と統合版で共用)
+  LanguageRuntime    (begin / input / tick / end)
+    UnoPythonRuntime (integration/ のアダプター)
+      UnoVM          (UnoPythonリポジトリ)
+      BoardIO        (UnoPythonリポジトリの UnoBoardIO.h)
+```
+
+- `tools/build_integrated.py` が両方のソースを `build/UnoOSPython` に集め、UnoPythonの `tools/build.py` でビルドします。UnoPythonのコードはこのリポジトリに複製しません。
+- `UnoOS/runtime.h`: 実行環境の小さな契約。Pythonのソースとエディタは2 KiBの作業領域を共用し、実行中だけ借ります。
+- `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
+
+### サイズ（Wi-Fi＋BLE版）
+
+| | プログラムFlash | 静的RAM |
+|---|---:|---:|
+| 統合版 | 209,316 B（79%） | 19,256 B |
+
+GCC 13.2.1とRenesas Core 1.6.0のソースを使った手元のリンク結果です。公式ツールチェーンでは静的RAMが約2 KB大きくなる見込みです（UnoPython単体での差から推定）。残りをスタックとヒープで共有します。
+
+**実機では未確認です。** Ctrl+C、保存、無線、長時間動作はPC上の模擬ボードでのテストだけです。
+
+### ホスト統合試験
+
+```sh
+make test-unopython UNOPYTHON_DIR=../UnoPython/UnoPython      # カーネル＋実VM
+make test-integrated UNOPYTHON_DIR=../UnoPython/UnoPython     # 統合スケッチ全体＋模擬ボード
+make sanitize-unopython sanitize-integrated UNOPYTHON_DIR=../UnoPython/UnoPython
+```
+
+`test-integrated` は実際のスケッチの `setup()` / `loop()` を模擬のArduinoヘッダーで動かし、ファイル実行、対話モードの表示、Ctrl+C後の再実行、ADC、自動実行と中止、メモリ不足からの復帰を確認します。
 
 参照：Arduino Core DataFlashBlockDevice の公式ソース https://github.com/arduino/ArduinoCore-renesas/tree/main/libraries/BlockDevices 、ボード定義 https://github.com/arduino/ArduinoCore-renesas/blob/main/variants/UNOWIFIR4/pins_arduino.h 。

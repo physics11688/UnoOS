@@ -41,6 +41,10 @@ class Kernel : private RuntimeHost {
   void startRuntime(const char* file=nullptr);
   void runtimeState(RuntimeState,bool promptAfter);
   void finishRuntime(RuntimeStop,bool promptAfter);
+  static constexpr const char* AutorunFile="/home/main.py";
+  static constexpr uint32_t AutorunDelay=2000;
+  bool autorunPending=false; uint32_t autorunAt=0;
+  void offerAutorun(); void autorunTick(); bool cancelAutorun(char);
   FileResult readText(const char*,char*,size_t,size_t&) override;
   FileResult writeText(const char*,const char*,size_t) override;
   void print(const char* s) override {if(runtimeActive)h.output(s);}
