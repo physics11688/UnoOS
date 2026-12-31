@@ -40,7 +40,7 @@ struct Variable {char name[12];int32_t value;};
 struct Frame {uint16_t pos,row;uint8_t kind,remaining,flags;};
 constexpr unsigned VarSpace=sizeof(Variable)*Variables, FrameSpace=sizeof(Frame)*Nesting;
 constexpr unsigned ArgSpace=ArgumentBytes*16, Scratch=VarSpace+FrameSpace;
-static_assert(Scratch+ArgSpace<=FileBytes,"script workspace fits the editor clipboard");
+static_assert(Scratch+ArgSpace<=FileBytes,"script workspace fits shared buffer");
 enum {Loop=1,Conditional=2,Enabled=1,ParentEnabled=2,HasElse=4};
 bool identifier(const char* s){
  auto first=[](char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||c=='_';};
@@ -68,8 +68,9 @@ void Kernel::showMenu(){
    " 5  LEDプログラムを実行する\r\n"
    " 6  はじめてガイド\r\n"
    " 7  編集モードを切り替える\r\n"
-   " 8  センサーで条件分岐を学ぶ\r\n"
-   " 0  コマンド入力に切り替える\r\n");
+   " 8  センサーで条件分岐を学ぶ\r\n");
+  if(runtime)h.output(" 9  Pythonを使う\r\n");
+  h.output(" 0  コマンド入力に切り替える\r\n");
   h.output(simpleUI?"編集: かんたんモード (Arduino IDE シリアルモニタ対応)\r\n":"編集: microモード (ANSI対応ターミナル用)\r\n");
   h.output("番号を入力してEnter。コマンドも直接入力できます。\r\n");
  }else if(menuPage==2){
@@ -157,6 +158,7 @@ void Kernel::menuChoice(unsigned choice){
    case 6:guide();return;
    case 7:simpleUI=!simpleUI;showMenu();return;
    case 8:menuPage=5;showMenu();return;
+   case 9:if(runtime){startRuntime();return;}break;
    default:break;
   }
  }else if(menuPage==2){
@@ -192,7 +194,7 @@ void Kernel::menuChoice(unsigned choice){
 }
 void Kernel::startScript(const char* name,bool lesson){
  int i=regularFile(name);if(i<0){h.output("先にファイルを保存してください。\r\n");return;}
- script=Script{};memset(ed.cut,0,Scratch+ArgSpace);script.active=true;script.lesson=lesson;script.node=i;
+ script=Script{};memset(work,0,Scratch+ArgSpace);script.active=true;script.lesson=lesson;script.node=i;
  fmt("\r\n実行: %s  (0 + Enter / Ctrl+Cで中断)\r\n",name);
 }
 void Kernel::stopScript(const char* status){
@@ -213,7 +215,7 @@ bool Kernel::scriptValue(const char* text,int32_t& value){
  if(*text=='$'||identifier(text)){
   if(*text=='$')text++;
   if(!identifier(text)){error("invalid variable name");return false;}
-  for(unsigned i=0;i<Variables;i++){Variable v;memcpy(&v,ed.cut+i*sizeof(v),sizeof(v));if(v.name[0]&&eq(v.name,text)){value=v.value;return true;}}
+  for(unsigned i=0;i<Variables;i++){Variable v;memcpy(&v,work+i*sizeof(v),sizeof(v));if(v.name[0]&&eq(v.name,text)){value=v.value;return true;}}
   error("undefined variable");fmt("変数: %s\r\n",text);return false;
  }
  char* end;errno=0;long n=strtol(text,&end,10);
@@ -223,14 +225,14 @@ bool Kernel::scriptValue(const char* text,int32_t& value){
 bool Kernel::scriptAssign(const char* name,int32_t value){
  if(!identifier(name)){error("variable name: ASCII letters/digits/_ (1..11 bytes, first not digit)");return false;}
  int slot=-1;
- for(unsigned i=0;i<Variables;i++){Variable v;memcpy(&v,ed.cut+i*sizeof(v),sizeof(v));if(v.name[0]&&eq(v.name,name)){slot=i;break;}if(!v.name[0]&&slot<0)slot=i;}
+ for(unsigned i=0;i<Variables;i++){Variable v;memcpy(&v,work+i*sizeof(v),sizeof(v));if(v.name[0]&&eq(v.name,name)){slot=i;break;}if(!v.name[0]&&slot<0)slot=i;}
  if(slot<0){error("variable table full (16 variables)");return false;}
- Variable v{};strcpy(v.name,name);v.value=value;memcpy(ed.cut+slot*sizeof(v),&v,sizeof(v));return true;
+ Variable v{};strcpy(v.name,name);v.value=value;memcpy(work+slot*sizeof(v),&v,sizeof(v));return true;
 }
 bool Kernel::scriptExpand(int argc,char** argv){
  for(int i=1;i<argc;i++)if(argv[i][0]=='$'){
   int32_t value;if(!scriptValue(argv[i],value))return false;
-  char* dest=ed.cut+Scratch+i*ArgumentBytes;snprintf(dest,ArgumentBytes,"%ld",(long)value);argv[i]=dest;
+  char* dest=work+Scratch+i*ArgumentBytes;snprintf(dest,ArgumentBytes,"%ld",(long)value);argv[i]=dest;
  }
  return true;
 }
@@ -245,7 +247,7 @@ bool Kernel::scriptDirective(char* text){
  size_t len=strcspn(text," \t");
  auto word=[&](const char* w){return strlen(w)==len&&!strncmp(text,w,len);};
  bool loop=word("repeat"),endLoop=word("end"),cond=word("if"),otherwise=word("else"),endIf=word("endif"),let=word("let");
- Frame current{};if(script.depth)current=frameAt(ed.cut,script.depth-1);
+ Frame current{};if(script.depth)current=frameAt(work,script.depth-1);
  bool enabled=!script.depth||(current.flags&Enabled);
  // Non-structural statements in a skipped branch have no side effects.
  if(!loop&&!endLoop&&!cond&&!otherwise&&!endIf&&!let)return !enabled;
@@ -290,18 +292,18 @@ bool Kernel::scriptDirective(char* text){
    }
   }
   f.flags=(enabled?ParentEnabled:0)|(run?Enabled:0);
-  frameSet(ed.cut,script.depth++,f);return true;
+  frameSet(work,script.depth++,f);return true;
  }
  if(argc!=1||!script.depth){error("unmatched end / else / endif");return true;}
  if(otherwise){
   if(current.kind!=Conditional||current.flags&HasElse){error("else without matching if, or duplicate else");return true;}
   current.flags=(current.flags&ParentEnabled)|HasElse|((current.flags&ParentEnabled)&&!(current.flags&Enabled)?Enabled:0);
-  frameSet(ed.cut,script.depth-1,current);
+  frameSet(work,script.depth-1,current);
  }else if(endIf){
   if(current.kind!=Conditional){error("endif must match if");return true;}script.depth--;
  }else if(endLoop){
   if(current.kind!=Loop){error("end must match repeat");return true;}
-  if((current.flags&Enabled)&&current.remaining>1){current.remaining--;script.pos=current.pos;script.row=current.row;frameSet(ed.cut,script.depth-1,current);}
+  if((current.flags&Enabled)&&current.remaining>1){current.remaining--;script.pos=current.pos;script.row=current.row;frameSet(work,script.depth-1,current);}
   else script.depth--;
  }
  return true;
@@ -310,7 +312,7 @@ void Kernel::scriptTick(){
  if(script.waiting){if(int32_t(h.now()-script.due)<0)return;script.waiting=false;}
  const size_t size=nodes[script.node].length;
  if(script.pos>=size){
-  if(script.depth){Frame f=frameAt(ed.cut,script.depth-1);fmt("エラー: %u行目までに %s がありません。\r\n",(unsigned)script.row,f.kind==Loop?"end":"endif");stopScript("エラーで停止");}
+  if(script.depth){Frame f=frameAt(work,script.depth-1);fmt("エラー: %u行目までに %s がありません。\r\n",(unsigned)script.row,f.kind==Loop?"end":"endif");stopScript("エラーで停止");}
   else stopScript("実行完了");
   return;
  }

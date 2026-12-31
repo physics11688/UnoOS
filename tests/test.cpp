@@ -19,7 +19,7 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  std::string big(191,'x');cmd(big.c_str(),"not found");big+='x';cmd(big.c_str(),"line too long");
  h.text.clear();for(char c:std::string("pwd\r\n"))k.input(c);assert(h.text.find("/\r\nroot@uno:/# ")!=std::string::npos);assert(h.text.find("root@uno:/# ")==h.text.rfind("root@uno:/# "));
  // Full file append must not truncate original.
- std::string s="echo "+std::string(170,'x')+" > /tmp/big";cmd(s.c_str());s="echo "+std::string(170,'y')+" >> /tmp/big";for(int i=0;i<4;i++)cmd(s.c_str());cmd(s.c_str(),"capacity exceeded");cmd("cat /tmp/big",std::string(170,'x').c_str());
+ std::string s="echo "+std::string(170,'x')+" > /tmp/big";cmd(s.c_str());s="echo "+std::string(170,'y')+" >> /tmp/big";for(int i=0;i<10;i++)cmd(s.c_str());cmd(s.c_str(),"capacity exceeded");cmd("cat /tmp/big",std::string(170,'x').c_str());
  // Wrap-safe scheduler.
  h.clock=0xfffffff0u;cmd("spawn blink 12 20","[4]");h.clock+=19;k.tick();assert(!h.pins[12]);h.clock++;k.tick();assert(h.pins[12]);
  // Editor: interactive input, CRLF suppression, cursor, save, discard, persistence.

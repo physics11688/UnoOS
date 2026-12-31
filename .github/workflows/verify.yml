@@ -1,0 +1,34 @@
+name: Verify UnoOS
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: physics11688/UnoPython
+          ref: 2917654aeb362c179031b133d0d3fb2eed44b088
+          path: deps/UnoPython
+          persist-credentials: false
+      - run: make test roomy
+      - run: make sanitize
+      - run: make test-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
+      - run: make sanitize-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
+      - run: make bench
+  board:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: "1.x"
+      - run: arduino-cli core update-index
+      - run: arduino-cli core install arduino:renesas_uno@1.6.0
+      - run: make board

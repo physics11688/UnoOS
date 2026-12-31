@@ -2,13 +2,14 @@
 #include <stdint.h>
 #include <stddef.h>
 #include "utf8.h"
+#include "runtime.h"
 
 namespace uno {
 // Select the larger profile in this header (or compile with -DUNOOS_ROOMY=1).
 #ifndef UNOOS_ROOMY
 #define UNOOS_ROOMY 0
 #endif
-constexpr int Nodes=24, FileBytes=1024, BankBytes=4096, BlockBytes=1024,
+constexpr int Nodes=24, FileBytes=2048, BankBytes=4096, BlockBytes=1024,
               UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, Tasks=8, LineBytes=192, HistoryBytes=256, QueryBytes=64;
 static_assert(FileBytes<=65535 && BankBytes<=65535 && UndoBytes<=65535,"16-bit buffer indexes");
 struct HAL {
@@ -30,8 +31,23 @@ struct HAL {
 struct Node { uint16_t offset,length; char name[NameBytes]; uint8_t used:1,dir:1,parent:5; };
 struct Task { uint32_t interval,due,count; uint8_t pid,pin; uint8_t used:1,kind:2,state:1; };
 static_assert(Nodes<=32,"five-bit node index");
-class Kernel {
+class Kernel : private RuntimeHost {
   HAL& h;
+  LanguageRuntime* runtime=nullptr;
+  bool runtimeActive=false;
+  // Mutually exclusive owners: editor (text + tail clipboard), shell
+  // capture/copy, sh scratch, optional foreground language runtime.
+  char work[FileBytes]{};
+  void startRuntime(const char* file=nullptr);
+  void runtimeState(RuntimeState,bool promptAfter);
+  void finishRuntime(RuntimeStop,bool promptAfter);
+  FileResult readText(const char*,char*,size_t,size_t&) override;
+  FileResult writeText(const char*,const char*,size_t) override;
+  void print(const char* s) override {if(runtimeActive)h.output(s);}
+  uint32_t millis() override {return h.now();}
+  FileResult loadText(const char*,char*,size_t,size_t&);
+  FileResult storeText(const char*,const char*,size_t,bool=false);
+  FileResult storeAt(int,const char*,const char*,size_t,bool);
   Node nodes[Nodes]{};
   int8_t bank=-1; uint32_t generation=0; bool writeLocked=false;
   Task tasks[Tasks]{};
@@ -57,6 +73,7 @@ class Kernel {
   bool parentOf(const char*,int&,char*) const; int create(int,const char*,bool);
   char fileByte(int,size_t) const;
   bool setFile(int,const char*,bool); bool commit(int=-1,const char* = "",bool=false);
+  bool commitBytes(int,const char*,size_t,bool);
   bool mount(int,bool); bool blankStorage();
   void initFS(); void path(int,char*,size_t) const; bool writeFile(const char*,const char*,bool);
   bool readFile(const char*); int regularFile(const char*); void readRange(int,size_t,size_t);
@@ -64,14 +81,15 @@ class Kernel {
   bool save(); bool load(); 
   struct EditState { uint16_t offset, at, removed, inserted, before, after; };
   struct Editor {
-    bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false, simple=false, typing=false;
+    bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false, simple=false, typing=false, pasting=false, pasteStopped=false, autoIndent=true;
     uint8_t mode=0;
     uint16_t pos=0, size=0, top=0, left=0, anchor=0, goalCol=0xffff;
-    char data[FileBytes]{}, cut[FileBytes]{};
     uint16_t queryLen=0, cutSize=0, savedSize=0; uint32_t savedHash=0;
     EditState history[UndoSteps]{}; char undo[UndoBytes]{};
     uint16_t undoUsed=0; uint8_t historySize=0, historyIndex=0; int8_t savedNode=-1;
   } ed;
+  char* clipboard(){return work+FileBytes-ed.cutSize;}
+  bool editCopy(size_t,size_t,bool);
   void editOpen(const char*,bool,const char* starter=nullptr,bool simple=false); void editInput(char); void editLineInput(char); void editLineAction(const char*); void editLineDraw(const char*); void editDraw(const char* = "");
   bool editSave(); void editClose(); bool editInsert(const char*,size_t,char prefix=0,bool coalesce=false);
   bool editReplace(size_t,size_t,const char*,size_t,size_t,char prefix=0,bool coalesce=false);
@@ -79,7 +97,7 @@ class Kernel {
   size_t editStart(size_t) const; size_t editEnd(size_t) const;
   void execute(char*); void command(int,char**); void prompt();
 public:
-  explicit Kernel(HAL& hal):h(hal){}
+  explicit Kernel(HAL& hal,LanguageRuntime* app=nullptr):h(hal),runtime(app){}
   void boot(); void tick(); void input(char); void run(const char*);
   void beginInputBatch(){batching=true;} void endInputBatch();
 };

@@ -39,9 +39,21 @@ const char* jaStatus(const char* s){
   {"Match selected; Ctrl+N next","見つかりました。Ctrl+Nで次を検索。"},
   {"Enter a valid line number","正しい行番号を入力してください。"},{"Line not found","指定した行はありません。"},
   {"Line selected","指定の行へ移動しました。"},
-  {"Commands: save, quit, help","コマンド: save (保存), quit (終了), help (ヘルプ)"},
+  {"Commands: save, quit, indent, help","コマンド: save (保存), quit (終了), indent (自動字下げ切替), help (ヘルプ)"},
   {"Unknown editor command","そのコマンドはありません。"},
   {"Line cut","行を切り取りました。"},{"Pasted","貼り付けました。"},
+  {"Clipboard full; select less text","コピーする範囲を小さくしてください。"},
+  {"Clipboard takes space; Ctrl+K clears it","クリップボードに空きが必要です。Ctrl+Kで消去できます。"},
+  {"Clipboard takes space; Ctrl+O saves, reopen to clear","クリップボードを空にするには保存して開き直してください。"},
+  {"Clipboard cleared","クリップボードを空にしました。"},
+  {"Pasting","貼り付け中…"},{"Paste complete","貼り付けました。"},
+  {"Paste stopped; capacity or invalid input","容量上限または無効な文字で停止しました。残りは入りませんでした。"},
+  {"Paste cancelled","貼り付けを中止しました。"},
+  {"Autoindent on","自動インデントを有効にしました。"},
+  {"Autoindent off","自動インデントを無効にしました。"},
+  {"Pasted; clipboard cleared to fit","貼り付けました（容量確保のためコピー内容を消去）。"},
+  {"Undo; clipboard cleared to fit","元に戻しました（容量確保のためコピー内容を消去）。"},
+  {"Redo; clipboard cleared to fit","やり直しました（容量確保のためコピー内容を消去）。"},
   {"Cut","切り取りました。"},{"Copied to editor clipboard","エディタ内にコピーしました。"},
   {"Line duplicated","行を複製しました。"},{"Invalid UTF-8 input ignored","無効な文字を無視しました。"}
  };
@@ -54,40 +66,42 @@ void copyInsert(char* dst,const char* text,size_t n,char prefix){
  if(prefix)*dst++=prefix;
  if(n){if(text)memcpy(dst,text,n);else memset(dst,' ',n);}
 }
+void reverseBytes(char* a,char* b){while(a<b){--b;if(a>=b)break;char t=*a;*a++=*b;*b=t;}}
+void rotateBytes(char* a,char* b,char* c){reverseBytes(a,b);reverseBytes(b,c);reverseBytes(a,c);}
 const char* ansi(uint8_t color){switch(color){case 1:return "\x1b[32m";case 2:return "\x1b[33m";case 3:return "\x1b[36m";case 4:return "\x1b[35m";default:return "\x1b[0m";}}
 }
-size_t Kernel::editStart(size_t p) const {while(p&&ed.data[p-1]!='\n')--p;return p;}
-size_t Kernel::editEnd(size_t p) const {while(p<ed.size&&ed.data[p]!='\n')++p;return p;}
-void Kernel::editReset(){ed.~Editor();new (&ed) Editor();}
+size_t Kernel::editStart(size_t p) const {while(p&&work[p-1]!='\n')--p;return p;}
+size_t Kernel::editEnd(size_t p) const {while(p<ed.size&&work[p]!='\n')++p;return p;}
+void Kernel::editReset(){ed.~Editor();new (&ed) Editor();work[0]=0;}
 void Kernel::editOpen(const char* file,bool nano,const char* starter,bool simple){
  int p;char name[NameBytes];if(!parentOf(file,p,name)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only editor path");return;}
  int n=child(p,name);if(n>=0&&nodes[n].dir){error("is a directory");return;}
  editReset();ed.nano=nano;ed.simple=simple;strcpy(pathBuf,file);len=cursor=0;line[0]=0;overflow=false;shellEsc=shellSeqLen=0;shellUtf.reset();
- if(n>=0){for(size_t i=0;fileByte(n,i);++i){unsigned char c=fileByte(n,i);if(c=='\r'&&fileByte(n,i+1)=='\n')continue;if(c=='\t'){if(ed.size+4>=FileBytes){error("expanded tabs exceed file capacity");return;}memcpy(ed.data+ed.size,"    ",4);ed.size+=4;}else {if(ed.size+1>=FileBytes){error("expanded text exceeds file capacity");return;}ed.data[ed.size++]=char(c);}}ed.data[ed.size]=0;if(!utf8::valid(ed.data,ed.size,true)||strchr(ed.data,'\r')){error("invalid UTF-8 or unsupported control character");return;}}
- ed.savedSize=ed.size;ed.savedHash=textHash(ed.data,ed.size);
+ if(n>=0){for(size_t i=0;fileByte(n,i);++i){unsigned char c=fileByte(n,i);if(c=='\r'&&fileByte(n,i+1)=='\n')continue;if(c=='\t'){if(ed.size+4>=FileBytes){error("expanded tabs exceed file capacity");return;}memcpy(work+ed.size,"    ",4);ed.size+=4;}else {if(ed.size+1>=FileBytes){error("expanded text exceeds file capacity");return;}work[ed.size++]=char(c);}}work[ed.size]=0;if(!utf8::valid(work,ed.size,true)||strchr(work,'\r')){error("invalid UTF-8 or unsupported control character");return;}}
+ ed.savedSize=ed.size;ed.savedHash=textHash(work,ed.size);
  if(n<0&&starter){size_t size=strlen(starter);if(size>=FileBytes||!utf8::valid(starter,size,true)){error("invalid starter program");return;}
-  memcpy(ed.data,starter,size+1);ed.size=size;ed.dirty=size!=0;}
- ed.savedNode=n;ed.active=true;if(!simple)h.output("\x1b[2J\x1b[H");editDraw(n<0?(starter?"Starter program":"New file"):"File opened");
+  memcpy(work,starter,size+1);ed.size=size;ed.dirty=size!=0;}
+ ed.savedNode=n;ed.active=true;if(!simple)h.output("\x1b[?2004h\x1b[2J\x1b[H");editDraw(n<0?(starter?"Starter program":"New file"):"File opened");
 }
 void Kernel::endInputBatch(){batching=false;if(drawPending){drawPending=false;if(ed.active&&!ed.simple)editDraw();}}
 void Kernel::editDraw(const char* status){
- if(batching&&ed.active&&!ed.simple&&!*status&&!ed.confirm&&!ed.mode){drawPending=true;return;}
+ if((batching||ed.pasting)&&ed.active&&!ed.simple&&!*status&&!ed.confirm&&!ed.mode){drawPending=true;return;}
  drawPending=false;
  if(ed.simple){editLineDraw(status);return;}
- size_t row=0,col=utf8::cells(ed.data,editStart(ed.pos),ed.pos);for(size_t i=0;i<ed.pos;++i)if(ed.data[i]=='\n')++row;
+ size_t row=0,col=utf8::cells(work,editStart(ed.pos),ed.pos);for(size_t i=0;i<ed.pos;++i)if(work[i]=='\n')++row;
  if(row<ed.top)ed.top=row;
  if(row>=ed.top+Height)ed.top=row-Height+1;
  if(col<ed.left)ed.left=col;
  if(col>=ed.left+Width)ed.left=col-Width+1;
  h.output("\x1b[?25l\x1b[H\x1b[7m\x1b[2K");fmt(" UnoOS %s  ",ed.nano?"nano":"micro");char title[96];size_t titleLen=utf8::atCell(pathBuf,0,strlen(pathBuf),43);memcpy(title,pathBuf,titleLen);title[titleLen]=0;fmt("%s%s",title,ed.dirty?" *":"");h.output("\x1b[0m\r\n");
- size_t p=0,r=0;while(r<ed.top&&p<ed.size){if(ed.data[p++]=='\n')++r;}bool exists=r==ed.top;
+ size_t p=0,r=0;while(r<ed.top&&p<ed.size){if(work[p++]=='\n')++r;}bool exists=r==ed.top;
  size_t lo=ed.pos<ed.anchor?ed.pos:ed.anchor,hi=ed.pos>ed.anchor?ed.pos:ed.anchor;
- for(size_t i=0;i<Height;++i){h.output("\x1b[2K");if(exists){if(!ed.nano)fmt("\x1b[90m%3u \x1b[0m",unsigned(ed.top+i+1));size_t end=editEnd(p);if(utf8::cells(ed.data,p,end)>ed.left){Syntax lang=ed.nano?Plain:syntax(pathBuf);size_t tokenEnd=0;uint8_t color=0;
+ for(size_t i=0;i<Height;++i){h.output("\x1b[2K");if(exists){if(!ed.nano)fmt("\x1b[90m%3u \x1b[0m",unsigned(ed.top+i+1));size_t end=editEnd(p);if(utf8::cells(work,p,end)>ed.left){Syntax lang=ed.nano?Plain:syntax(pathBuf);size_t tokenEnd=0;uint8_t color=0;
       size_t j=p,cell=0,runStart=0,runEnd=0;int lastColor=-1;bool lastSel=false;
-      auto flush=[&]{if(runEnd>runStart){char last=ed.data[runEnd];ed.data[runEnd]=0;h.output(ed.data+runStart);ed.data[runEnd]=last;runStart=runEnd;}};
+      auto flush=[&]{if(runEnd>runStart){char last=work[runEnd];work[runEnd]=0;h.output(work+runStart);work[runEnd]=last;runStart=runEnd;}};
       while(j<end){
-       while(tokenEnd<=j-p)color=colorToken(ed.data+p,end-p,tokenEnd,lang,tokenEnd);
-       size_t k=utf8::next(ed.data,end,j),w=utf8::cells(ed.data,j,k);if(cell+w>ed.left+Width)break;
+       while(tokenEnd<=j-p)color=colorToken(work+p,end-p,tokenEnd,lang,tokenEnd);
+       size_t k=utf8::next(work,end,j),w=utf8::cells(work,j,k);if(cell+w>ed.left+Width)break;
        if(cell>=ed.left){
         bool sel=ed.selecting&&j>=lo&&j<hi;
         if(lastColor!=color||lastSel!=sel){flush();h.output(ansi(color));if(sel)h.output("\x1b[7m");lastColor=color;lastSel=sel;}
@@ -135,44 +149,78 @@ bool Kernel::editRecord(size_t a,size_t b,const char* t,size_t n,size_t cursor,c
   --ed.historySize;--ed.historyIndex;
  }
  auto& h=ed.history[ed.historySize++];h.offset=ed.undoUsed;h.at=a;h.removed=b-a;h.inserted=inserted;h.before=ed.pos;h.after=cursor;
- memcpy(ed.undo+ed.undoUsed,ed.data+a,b-a);copyInsert(ed.undo+ed.undoUsed+b-a,t,n,prefix);ed.undoUsed+=bytes;ed.historyIndex=ed.historySize;return true;
+ memcpy(ed.undo+ed.undoUsed,work+a,b-a);copyInsert(ed.undo+ed.undoUsed+b-a,t,n,prefix);ed.undoUsed+=bytes;ed.historyIndex=ed.historySize;return true;
 }
 // Most keystrokes change length or hash. Do not read Flash unless the
 // normalized size and RAM hash match; then verify exactly (no collision risk).
 void Kernel::editDirty(){
  int n=ed.savedNode;if(n<0){ed.dirty=ed.size!=0;return;}
- if(ed.size!=ed.savedSize||textHash(ed.data,ed.size)!=ed.savedHash){ed.dirty=true;return;}
+ if(ed.size!=ed.savedSize||textHash(work,ed.size)!=ed.savedHash){ed.dirty=true;return;}
  size_t i=0;
- for(size_t j=0;j<nodes[n].length;j++){char c=fileByte(n,j);if(c=='\r'&&fileByte(n,j+1)=='\n')continue;if(c=='\t'){for(int k=0;k<4;k++){if(i>=ed.size||ed.data[i++]!=' '){ed.dirty=true;return;}}}else if(i>=ed.size||ed.data[i++]!=c){ed.dirty=true;return;}}
+ for(size_t j=0;j<nodes[n].length;j++){char c=fileByte(n,j);if(c=='\r'&&fileByte(n,j+1)=='\n')continue;if(c=='\t'){for(int k=0;k<4;k++){if(i>=ed.size||work[i++]!=' '){ed.dirty=true;return;}}}else if(i>=ed.size||work[i++]!=c){ed.dirty=true;return;}}
  ed.dirty=i!=ed.size;
 }
 void Kernel::editUndo(bool redo){
  ed.typing=false;
  if((redo&&ed.historyIndex>=ed.historySize)||(!redo&&!ed.historyIndex)){editDraw(redo?"No more redo":ed.undoLost?"Undo limit reached; older edits unavailable":"No more undo");return;}
  auto& h=ed.history[redo?ed.historyIndex++:--ed.historyIndex];size_t a=h.at,old=redo?h.removed:h.inserted,n=redo?h.inserted:h.removed;
- memmove(ed.data+a+n,ed.data+a+old,ed.size-a-old+1);memcpy(ed.data+a,ed.undo+h.offset+(redo?h.removed:0),n);ed.size=ed.size-old+n;ed.pos=redo?h.after:h.before;ed.selecting=false;editDirty();editDraw(redo?"Redo":"Undo");
+ bool clear=ed.size-old+n+1+ed.cutSize>FileBytes;if(clear)ed.cutSize=0;
+ memmove(work+a+n,work+a+old,ed.size-a-old+1);memcpy(work+a,ed.undo+h.offset+(redo?h.removed:0),n);ed.size=ed.size-old+n;ed.pos=redo?h.after:h.before;ed.selecting=false;editDirty();editDraw(clear?(redo?"Redo; clipboard cleared to fit":"Undo; clipboard cleared to fit"):(redo?"Redo":"Undo"));
 }
 bool Kernel::editReplace(size_t a,size_t b,const char* t,size_t n,size_t cursor,char prefix,bool coalesce){
  size_t inserted=n+(prefix?1:0);
  if(a>b||b>ed.size||inserted>FileBytes-1-(ed.size-(b-a))){editDraw("File full; edit not made");return false;}
  if(a==b&&!inserted){ed.selecting=ed.typing=false;return true;}
+ size_t newSize=ed.size-(b-a)+inserted;
+ bool consume=newSize+1+ed.cutSize>FileBytes;
+ // A paste can consume its tail clipboard when keeping both would exceed 2 KiB.
+ // Other edits leave clipboard/text intact on overflow.
+ if(consume&&!(ed.cutSize&&t==clipboard()&&n==ed.cutSize&&!prefix)){
+  editDraw(ed.nano?"Clipboard takes space; Ctrl+O saves, reopen to clear":"Clipboard takes space; Ctrl+K clears it");return false;
+ }
  bool recorded=editRecord(a,b,t,n,cursor,prefix,coalesce);
- // Aliased text is only used for duplication, where it ends at or before a.
- memmove(ed.data+a+inserted,ed.data+b,ed.size-b+1);copyInsert(ed.data+a,t,n,prefix);ed.size=ed.size-(b-a)+inserted;ed.pos=utf8::ceilBoundary(ed.data,ed.size,cursor<=ed.size?cursor:ed.size);
+ if(consume){
+  char* clip=clipboard();
+  memmove(work+a,work+b,ed.size-b+1); // suffix+NUL before the clipboard
+  rotateBytes(work+a,clip,work+FileBytes);ed.cutSize=0;
+ }else{
+  // Duplicated source ends at or before a; clipboard lies beyond the new text.
+  memmove(work+a+inserted,work+b,ed.size-b+1);copyInsert(work+a,t,n,prefix);
+ }
+ ed.size=newSize;ed.pos=utf8::ceilBoundary(work,ed.size,cursor<=ed.size?cursor:ed.size);
  if(recorded)ed.history[ed.historyIndex-1].after=ed.pos;
  ed.selecting=false;ed.typing=coalesce&&recorded;editDirty();return true;
 }
+bool Kernel::editCopy(size_t a,size_t b,bool cut){
+ size_t n=b-a;if(!n){ed.cutSize=0;return true;}
+ if(!cut){
+  if(ed.size+1+n>FileBytes){editDraw("Clipboard full; select less text");return false;}
+  ed.cutSize=n;memcpy(clipboard(),work+a,n);return true;
+ }
+ // A cut moves the selected bytes to the end while shifting the remaining
+ // text (and NUL) left. Full-size cuts need neither a duplicate nor free RAM.
+ bool recorded=editRecord(a,b,"",0,a,0,false);
+ if(ed.size+1+n<=FileBytes){memcpy(work+FileBytes-n,work+a,n);memmove(work+a,work+b,ed.size-b+1);}
+ else rotateBytes(work+a,work+b,work+FileBytes);
+ ed.cutSize=n;ed.size-=n;ed.pos=utf8::ceilBoundary(work,ed.size,a);
+ if(recorded)ed.history[ed.historyIndex-1].after=ed.pos;
+ ed.selecting=ed.typing=false;editDirty();return true;
+}
 bool Kernel::editInsert(const char* t,size_t n,char prefix,bool coalesce){size_t a=ed.pos,b=ed.pos;if(ed.selecting){a=ed.anchor<ed.pos?ed.anchor:ed.pos;b=ed.anchor>ed.pos?ed.anchor:ed.pos;}return editReplace(a,b,t,n,a+n+(prefix?1:0),prefix,coalesce);}
 bool Kernel::editSave(){
- int p;char name[NameBytes];if(!parentOf(pathBuf,p,name)){editDraw("Invalid path; not saved");return false;}int n=child(p,name);bool fresh=n<0;if(fresh){n=create(p,name,false);if(n<0){editDraw("Filesystem full; not saved");return false;}}if(nodes[n].dir){editDraw("Is a directory; not saved");return false;}
+ int p;char name[NameBytes];if(!parentOf(pathBuf,p,name)){editDraw("Invalid path; not saved");return false;}
+ int n=child(p,name);if(n>=0&&nodes[n].dir){editDraw("Is a directory; not saved");return false;}
  ed.typing=false;
- if(!fresh&&n==ed.savedNode&&!ed.dirty){if(ed.simple)h.output("変更はありません。保存済みです。\r\n");else editDraw("No changes; already saved");return true;}
- if(!setFile(n,ed.data,false)){if(fresh)nodes[n]=Node{};editDraw("Flash full, locked or write failed; not saved");return false;}ed.savedNode=n;ed.savedSize=ed.size;ed.savedHash=textHash(ed.data,ed.size);ed.dirty=false;if(ed.simple)h.output("保存しました。電源を切っても残ります。\r\n");else editDraw("Written to FlashFS (persistent)");return true;
+ if(n>=0&&n==ed.savedNode&&!ed.dirty){if(ed.simple)h.output("変更はありません。保存済みです。\r\n");else editDraw("No changes; already saved");return true;}
+ FileResult result=storeAt(p,name,work,ed.size,false);
+ if(result!=FileResult::Ok){editDraw(result==FileResult::NoNodes?"Filesystem full; not saved":"Flash full, locked or write failed; not saved");return false;}
+ ed.savedNode=child(p,name);ed.savedSize=ed.size;ed.savedHash=textHash(work,ed.size);ed.dirty=false;
+ if(ed.simple)h.output("保存しました。電源を切っても残ります。\r\n");else editDraw("Written to FlashFS (persistent)");return true;
 }
-void Kernel::editClose(){drawPending=false;ed.active=false;len=cursor=0;line[0]=0;overflow=false;shellEsc=shellSeqLen=0;shellUtf.reset();if(!ed.simple)h.output("\x1b[0m\x1b[?25h\x1b[2J\x1b[H");if(menuPage)showMenu();prompt();}
+void Kernel::editClose(){drawPending=false;ed.active=false;len=cursor=0;line[0]=0;overflow=false;shellEsc=shellSeqLen=0;shellUtf.reset();if(!ed.simple)h.output("\x1b[?2004l\x1b[0m\x1b[?25h\x1b[2J\x1b[H");if(menuPage)showMenu();prompt();}
 void Kernel::editFind(){
  if(!ed.queryLen){editDraw("Empty search");return;}size_t start=ed.pos;if(ed.selecting&&ed.anchor>start)start=ed.anchor;
- const char* match=strstr(ed.data+start,line);if(!match&&start)match=strstr(ed.data,line);if(!match){editDraw("Not found");return;}size_t offset=size_t(match-ed.data);ed.anchor=utf8::floorBoundary(ed.data,ed.size,offset);ed.pos=utf8::ceilBoundary(ed.data,ed.size,offset+ed.queryLen);ed.selecting=true;editDraw("Match selected; Ctrl+N next");
+ const char* match=strstr(work+start,line);if(!match&&start)match=strstr(work,line);if(!match){editDraw("Not found");return;}size_t offset=size_t(match-work);ed.anchor=utf8::floorBoundary(work,ed.size,offset);ed.pos=utf8::ceilBoundary(work,ed.size,offset+ed.queryLen);ed.selecting=true;editDraw("Match selected; Ctrl+N next");
 }
 // Line-oriented editor for Arduino IDE Serial Monitor; no escape sequences or
 // Ctrl+S/Q are required. It reuses the existing file, history and shell buffers.
@@ -188,7 +236,7 @@ void Kernel::editLineDraw(const char* status){
  fmt("%s | %u/%u B\r\n",ed.dirty?"未保存":ed.savedNode<0?"新規":"保存済み",(unsigned)ed.size,(unsigned)FileBytes-1);
  size_t row=0;for(size_t a=0;a<ed.size;){
   size_t b=editEnd(a);
-  if(row>=ed.top&&row<size_t(ed.top)+8){fmt("%3u | ",(unsigned)row+1);char last=ed.data[b];ed.data[b]=0;h.output(ed.data+a);ed.data[b]=last;h.output("\r\n");}
+  if(row>=ed.top&&row<size_t(ed.top)+8){fmt("%3u | ",(unsigned)row+1);char last=work[b];work[b]=0;h.output(work+a);work[b]=last;h.output("\r\n");}
   row++;a=b<ed.size?b+1:b;
  }
  if(!total)h.output("  (空のファイル)\r\n");
@@ -200,10 +248,10 @@ void Kernel::editLineAction(const char* text){
  // Mode 1 and mode 3 accept literal text: a numeric string, spaces and
  // quotation marks are all ordinary text here, not commands.
  if(ed.mode==1){
-  size_t n=strlen(text);char prefix=ed.size&&ed.data[ed.size-1]!='\n'?'\n':0;
+  size_t n=strlen(text);char prefix=ed.size&&work[ed.size-1]!='\n'?'\n':0;
   line[n++]='\n';ed.mode=0;
   if(editReplace(ed.size,ed.size,line,n,ed.size+n+(prefix?1:0),prefix)){
-   size_t rows=0;for(size_t p=0;p<ed.size;p++)if(ed.data[p]=='\n')rows++;
+   size_t rows=0;for(size_t p=0;p<ed.size;p++)if(work[p]=='\n')rows++;
    ed.top=rows?((rows-1)/8)*8:0;editLineDraw("行を追加しました。");
   }return;
  }
@@ -258,44 +306,70 @@ void Kernel::editLineInput(char c){
  memcpy(line+len,shellUtf.buf,n+1);len+=n;h.output(shellUtf.buf);
 }
 void Kernel::editInput(char c){
+ // ANSI bracketed paste: preserve the user's Python indentation and
+ // suppress editor commands/autoindent until the end marker. Each complete
+ // UTF-8 scalar remains atomic; overflow rejects the remaining paste.
+ if(ed.pasting){
+  unsigned char u=c;
+  auto done=[&](const char* status){ed.pasting=ed.typing=false;ed.cr=false;shellEsc=shellSeqLen=0;shellUtf.reset();editDraw(status);};
+  if(c==3){done("Paste cancelled");return;}
+  if(c==27){if(shellUtf.have)ed.pasteStopped=true;shellEsc=1;shellSeqLen=0;shellUtf.reset();return;}
+  if(shellEsc==1){shellEsc=c=='['?2:0;return;}
+  if(shellEsc==2){
+   if(u>=0x40&&u<=0x7e){shellSeq[shellSeqLen]=0;shellEsc=0;if(c=='~'&&!strcmp(shellSeq,"201"))done(ed.pasteStopped?"Paste stopped; capacity or invalid input":"Paste complete");}
+   else if(u>=0x20&&u<=0x3f&&size_t(shellSeqLen)+1<sizeof(shellSeq))shellSeq[shellSeqLen++]=c;
+   else shellEsc=0;
+   return;
+  }
+  if(c=='\n'&&ed.cr){ed.cr=false;return;}ed.cr=c=='\r';
+  if(ed.pasteStopped)return;
+  bool ok=true;
+  if(c=='\n'||c=='\r'){shellUtf.reset();ok=editInsert("\n",1,0,true);}
+  else if(c=='\t'){shellUtf.reset();ok=editInsert("    ",4,0,true);}
+  else if(u>=32&&u!=127){int r=shellUtf.feed(c);if(r==1)ok=editInsert(shellUtf.buf,strlen(shellUtf.buf),0,true);else if(r<0){ed.pasteStopped=true;return;}}
+  else shellUtf.reset();
+  if(!ok)ed.pasteStopped=true;
+  return;
+ }
  unsigned char u=c;if(u<32||u==127){shellUtf.reset();ed.typing=false;}if(c=='\n'&&ed.cr){ed.cr=false;return;}ed.cr=c=='\r';
  auto quit=[&]{if(ed.dirty){ed.confirm=true;editDraw();}else editClose();};
  if(ed.confirm){if(c=='y'||c=='Y'){ed.confirm=false;if(editSave())editClose();}else if(c=='n'||c=='N')editClose();else if(c=='c'||c=='C'||c==3||c==27){ed.confirm=false;editDraw("Exit cancelled");}return;}
  if(ed.mode){if(c==27||c==3){ed.mode=0;editDraw("Cancelled");return;}if(c=='\r'||c=='\n'){int mode=ed.mode;ed.mode=0;if(mode==1)editFind();else if(mode==3){
    unsigned row=0;bool valid=ed.queryLen>0;for(size_t i=0;i<ed.queryLen;i++){char digit=line[i];if(digit<'0'||digit>'9'||row>FileBytes){valid=false;break;}row=row*10+unsigned(digit-'0');}
    ed.queryLen=0;line[0]=0;if(!valid||!row||row>FileBytes){editDraw("Enter a valid line number");return;}
-   size_t p=0;while(row>1&&p<ed.size){if(ed.data[p++]=='\n')row--;}
+   size_t p=0;while(row>1&&p<ed.size){if(work[p++]=='\n')row--;}
    if(row>1){editDraw("Line not found");return;}ed.pos=p;ed.selecting=false;ed.goalCol=0xffff;editDraw("Line selected");
-  }else {bool save=!strcmp(line,"save"),exit=!strcmp(line,"quit"),help=!strcmp(line,"help");line[0]=0;ed.queryLen=0;if(save)editSave();else if(exit)quit();else if(help)editDraw("Commands: save, quit, help");else editDraw("Unknown editor command");}return;}if(c==8||c==127){if(ed.queryLen){ed.queryLen=utf8::prev(line,ed.queryLen,ed.queryLen);line[ed.queryLen]=0;}}else if(u>=32){int result=shellUtf.feed(c);if(result==0)return;if(result==1){size_t n=strlen(shellUtf.buf);if(ed.queryLen+n<QueryBytes&&utf8::cells(line,0,ed.queryLen)+utf8::cells(shellUtf.buf,0,n)<=(ed.mode==3?48u:54u)){memcpy(line+ed.queryLen,shellUtf.buf,n+1);ed.queryLen+=n;}}}editDraw();return;}
+  }else {bool save=!strcmp(line,"save"),exit=!strcmp(line,"quit"),help=!strcmp(line,"help"),indent=!strcmp(line,"indent");line[0]=0;ed.queryLen=0;if(save)editSave();else if(exit)quit();else if(indent){ed.autoIndent=!ed.autoIndent;editDraw(ed.autoIndent?"Autoindent on":"Autoindent off");}else if(help)editDraw("Commands: save, quit, indent, help");else editDraw("Unknown editor command");}return;}if(c==8||c==127){if(ed.queryLen){ed.queryLen=utf8::prev(line,ed.queryLen,ed.queryLen);line[ed.queryLen]=0;}}else if(u>=32){int result=shellUtf.feed(c);if(result==0)return;if(result==1){size_t n=strlen(shellUtf.buf);if(ed.queryLen+n<QueryBytes&&utf8::cells(line,0,ed.queryLen)+utf8::cells(shellUtf.buf,0,n)<=(ed.mode==3?48u:54u)){memcpy(line+ed.queryLen,shellUtf.buf,n+1);ed.queryLen+=n;}}}editDraw();return;}
  if(c==27){shellEsc=1;shellSeqLen=0;return;}
  if(shellEsc==1){shellEsc=(c=='['||c=='O')?2:0;return;}
  if(shellEsc==2){if(u>=0x40&&u<=0x7e){shellEsc=0;shellSeq[shellSeqLen]=0;
+   if(c=='~'&&!strcmp(shellSeq,"200")){ed.pasting=true;ed.pasteStopped=false;ed.cr=false;ed.typing=false;editDraw("Pasting");return;}
    if((c=='Q'&&!shellSeqLen)||(c=='~'&&!strcmp(shellSeq,"12"))){editSave();return;}
    if(c=='~'&&!strcmp(shellSeq,"21")){quit();return;}
-   size_t a=editStart(ed.pos),b=editEnd(ed.pos),col=utf8::cells(ed.data,a,ed.pos);
+   size_t a=editStart(ed.pos),b=editEnd(ed.pos),col=utf8::cells(work,a,ed.pos);
    bool shift=!strcmp(shellSeq,"1;2")||!strcmp(shellSeq,"2");
    bool document=!strcmp(shellSeq,"1;5")&&(c=='H'||c=='F');
    bool vertical=(c=='A'||c=='B')&&(!shellSeqLen||shift);
    if(vertical){if(ed.goalCol==0xffff)ed.goalCol=col;col=ed.goalCol;}else ed.goalCol=0xffff;
    if(document){ed.pos=c=='H'?0:ed.size;ed.selecting=false;editDraw();return;}
    bool move=(c=='A'||c=='B'||c=='C'||c=='D'||c=='H'||c=='F')&&(!shellSeqLen||shift);
-   if(move){if(shift&&!ed.selecting){ed.anchor=ed.pos;ed.selecting=true;}if(!shift)ed.selecting=false;switch(c){case 'A':if(a){size_t q=editStart(a-1);ed.pos=utf8::atCell(ed.data,q,a-1,col);}break;case 'B':if(b<ed.size){size_t q=b+1;ed.pos=utf8::atCell(ed.data,q,editEnd(q),col);}break;case 'C':if(ed.pos<ed.size)ed.pos=utf8::next(ed.data,ed.size,ed.pos);break;case 'D':if(ed.pos)ed.pos=utf8::prev(ed.data,ed.size,ed.pos);break;case 'H':ed.pos=a;break;case 'F':ed.pos=b;break;default:break;}}
-   else if(c=='~'){if(!strcmp(shellSeq,"3")){if(ed.selecting)editInsert("",0);else if(ed.pos<ed.size)editReplace(ed.pos,utf8::next(ed.data,ed.size,ed.pos),"",0,ed.pos);}else if(!strcmp(shellSeq,"1")||!strcmp(shellSeq,"7")){ed.pos=a;ed.selecting=false;}else if(!strcmp(shellSeq,"4")||!strcmp(shellSeq,"8")){ed.pos=b;ed.selecting=false;}else if(!strcmp(shellSeq,"5")||!strcmp(shellSeq,"6")){ed.selecting=false;for(size_t j=0;j<Height;++j){a=editStart(ed.pos);b=editEnd(ed.pos);if(shellSeq[0]=='5'&&a)ed.pos=editStart(a-1);else if(shellSeq[0]=='6'&&b<ed.size)ed.pos=b+1;}}}
+   if(move){if(shift&&!ed.selecting){ed.anchor=ed.pos;ed.selecting=true;}if(!shift)ed.selecting=false;switch(c){case 'A':if(a){size_t q=editStart(a-1);ed.pos=utf8::atCell(work,q,a-1,col);}break;case 'B':if(b<ed.size){size_t q=b+1;ed.pos=utf8::atCell(work,q,editEnd(q),col);}break;case 'C':if(ed.pos<ed.size)ed.pos=utf8::next(work,ed.size,ed.pos);break;case 'D':if(ed.pos)ed.pos=utf8::prev(work,ed.size,ed.pos);break;case 'H':ed.pos=a;break;case 'F':ed.pos=b;break;default:break;}}
+   else if(c=='~'){if(!strcmp(shellSeq,"3")){if(ed.selecting)editInsert("",0);else if(ed.pos<ed.size)editReplace(ed.pos,utf8::next(work,ed.size,ed.pos),"",0,ed.pos);}else if(!strcmp(shellSeq,"1")||!strcmp(shellSeq,"7")){ed.pos=a;ed.selecting=false;}else if(!strcmp(shellSeq,"4")||!strcmp(shellSeq,"8")){ed.pos=b;ed.selecting=false;}else if(!strcmp(shellSeq,"5")||!strcmp(shellSeq,"6")){ed.selecting=false;for(size_t j=0;j<Height;++j){a=editStart(ed.pos);b=editEnd(ed.pos);if(shellSeq[0]=='5'&&a)ed.pos=editStart(a-1);else if(shellSeq[0]=='6'&&b<ed.size)ed.pos=b+1;}}}
    editDraw();return;}
   if(u>=0x20&&u<=0x3f&&size_t(shellSeqLen)+1<sizeof(shellSeq)){shellSeq[shellSeqLen++]=c;return;}shellEsc=0;return;}
  ed.goalCol=0xffff;
  if(c==12){editDraw();return;}
  if((ed.nano&&c==15)||(!ed.nano&&c==19)){editSave();return;}
  if((ed.nano&&c==24)||(!ed.nano&&c==17)){quit();return;}
- if(ed.nano&&c==11){size_t a=editStart(ed.pos),b=editEnd(ed.pos);if(b<ed.size)++b;ed.cutSize=b-a;if(ed.cutSize){memcpy(ed.cut,ed.data+a,ed.cutSize);editReplace(a,b,"",0,a);}editDraw("Line cut");return;}
- if((ed.nano&&c==21)||(!ed.nano&&c==22)){if(ed.cutSize&&editInsert(ed.cut,ed.cutSize))editDraw("Pasted");return;}
- if(!ed.nano){if(c==1){ed.anchor=0;ed.pos=ed.size;ed.selecting=true;editDraw();return;}if(c==3||c==24){size_t a=ed.pos,b=ed.pos;if(ed.selecting){a=ed.anchor<ed.pos?ed.anchor:ed.pos;b=ed.anchor>ed.pos?ed.anchor:ed.pos;}else{a=editStart(ed.pos);b=editEnd(ed.pos);if(b<ed.size)++b;}ed.cutSize=b-a;memcpy(ed.cut,ed.data+a,ed.cutSize);if(c==24&&ed.cutSize)editReplace(a,b,"",0,a);editDraw(c==24?"Cut":"Copied to editor clipboard");return;}
+ if(ed.nano&&c==11){size_t a=editStart(ed.pos),b=editEnd(ed.pos);if(b<ed.size)++b;if(editCopy(a,b,true))editDraw("Line cut");return;}
+ if((ed.nano&&c==21)||(!ed.nano&&c==22)){if(ed.cutSize&&editInsert(clipboard(),ed.cutSize))editDraw(ed.cutSize?"Pasted":"Pasted; clipboard cleared to fit");return;}
+ if(!ed.nano){if(c==11){ed.cutSize=0;editDraw("Clipboard cleared");return;}if(c==1){ed.anchor=0;ed.pos=ed.size;ed.selecting=true;editDraw();return;}if(c==3||c==24){size_t a=ed.pos,b=ed.pos;if(ed.selecting){a=ed.anchor<ed.pos?ed.anchor:ed.pos;b=ed.anchor>ed.pos?ed.anchor:ed.pos;}else{a=editStart(ed.pos);b=editEnd(ed.pos);if(b<ed.size)++b;}if(editCopy(a,b,c==24))editDraw(c==24?"Cut":"Copied to editor clipboard");return;}
   if(c==26||c==25){editUndo(c==25);return;}if(c==6||c==5||c==7){ed.mode=c==6?1:c==7?3:2;ed.queryLen=0;line[0]=0;editDraw();return;}if(c==14){editFind();return;}
   if(c==4){size_t a=editStart(ed.pos),b=editEnd(ed.pos);char prefix=0;if(b<ed.size)++b;else prefix='\n';
-   size_t n=b-a;if(editReplace(b,b,ed.data+a,n,b+n+(prefix?1:0),prefix))editDraw("Line duplicated");return;}
+   size_t n=b-a;if(editReplace(b,b,work+a,n,b+n+(prefix?1:0),prefix))editDraw("Line duplicated");return;}
  }
- if(c==8||c==127){if(ed.selecting)editInsert("",0);else if(ed.pos){size_t p=utf8::prev(ed.data,ed.size,ed.pos);editReplace(p,ed.pos,"",0,p);};editDraw();return;}
- if(c=='\r'||c=='\n'){size_t n=0;if(!ed.nano){size_t p=editStart(ed.pos);while(p<ed.pos&&ed.data[p]==' '){n++;p++;}}if(editInsert(nullptr,n,'\n'))editDraw();return;}
+ if(c==8||c==127){if(ed.selecting)editInsert("",0);else if(ed.pos){size_t p=utf8::prev(work,ed.size,ed.pos);editReplace(p,ed.pos,"",0,p);};editDraw();return;}
+ if(c=='\r'||c=='\n'){size_t n=0;if(!ed.nano&&ed.autoIndent){size_t p=editStart(ed.pos);while(p<ed.pos&&work[p]==' '){n++;p++;}}if(editInsert(nullptr,n,'\n'))editDraw();return;}
  if(c=='\t'){if(editInsert("    ",4))editDraw();return;}
  if(u>=32){int result=shellUtf.feed(c);if(result==1){if(editInsert(shellUtf.buf,strlen(shellUtf.buf),0,true))editDraw();}else if(result<0)editDraw("Invalid UTF-8 input ignored");}
 }

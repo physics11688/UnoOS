@@ -1,6 +1,6 @@
-# UnoOS v0.1.9 — はじめてのArduino OS
+# UnoOS v0.2.0 — はじめてのArduino OS
 
-Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のスケッチとして動作し、内蔵 ESP32-S3 の純正ファームウェアやブートローダーを変更しません。
+Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のスケッチとして動作し、内蔵 ESP32-S3 の純正ファームウェアやブートローダーを変更しません。v0.2は、別リポジトリの [UnoPython](https://github.com/physics11688/UnoPython) との統合に備えたバージョンです。独立版にも日本語メニュー、sh、micro/nano、FlashFSが含まれます。
 
 ## はじめて使う人へ
 
@@ -37,7 +37,7 @@ Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のス
 | 6 | 元に戻す |
 | 0 | 戻る（未保存なら確認） |
 
-新しいファイルを作るにはメインメニューの2、N、ファイル名の順です。ファイル名に日本語・空白を使用できます（最大23バイト、`/`は不可）。1行の入力は191バイトまで、1ファイルは1,023バイトまで。複数行をまとめて貼る場合はmicroを使用してください。
+新しいファイルを作るにはメインメニューの2、N、ファイル名の順です。ファイル名に日本語・空白を使用できます（最大23バイト、`/`は不可）。1行の入力は191バイトまで、1ファイルは2,047バイトまで。複数行をまとめて貼る場合はmicroを使用してください。対応端末のブラケットペーストはPythonの字下げを保ちます。
 
 **通常のmicroエディタ**を使いたい場合はANSI対応端末でメインメニューの7を選びます。日本語の保存・終了案内が付いた全画面エディタに切り替わります（Ctrl+S / F2 保存、Ctrl+Q / F10 終了）。メニューの7をもう一度選ぶか再起動すると簡単モードに戻ります。シェルからの `micro FILE` は常に従来の全画面版です。
 
@@ -56,10 +56,10 @@ Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のス
 **内蔵 8 KiB データFlash全体を UnoOS 専用とします。既存データを必ずバックアップしてください。** EEPROM ライブラリを使う他の処理と併用しないでください。スケッチ書き込み時のデータ保持も実機で未確認です。
 
 - ファイルの内容はFlashに保存し、RAMにはノード情報と編集中のバッファだけを持ちます。
-- 4 KiB × 2 バンク、各バンクは 1 KiB の消去ブロック4個。ヘッダー16 Bと24ノードのメタデータ696 Bを除いたファイル内容の合計上限は3,384 B（初期ファイル21 Bを含む）。1ファイル最大1,023 B、24ノード（ルートと初期ノードも含む）。
+- 4 KiB × 2 バンク、各バンクは 1 KiB の消去ブロック4個。ヘッダー16 Bと24ノードのメタデータ696 Bを除いたファイル内容の合計上限は3,384 B（初期ファイル21 Bを含む）。1ファイル最大2,047 B、24ノード（ルートと初期ノードも含む）。
 - `mkdir`, `touch`, `rm`, `echo >`, `echo >>` とエディタ保存は即時永続化。`save` は通常何も書きません。`load` は最新の有効バンクを読み直します。`/tmp` も永続化されます。
 - 更新時は現用バンクを変更せず、別バンクのヘッダーブロックを先に消去し、残りを更新してからヘッダーブロックを最後に書きます。世代番号、長さ、データのCRC32を検証し、起動時に最新の有効なバンクを選びます。暗号学的な改ざん保護ではありません。
-- 旧v1/v2スナップショットは読めます。旧データが先頭4 KiBに収まり新容量に収まる場合、最初の変更時に別バンクへ移行します。4 KiBをまたぐ旧データは読み取り専用。`cat` 等で退避してから初期化してください。新形式から旧版へのダウングレードは非対応です。
+- 旧v1/v2スナップショットは読めます。旧データが先頭4 KiBに収まり新容量に収まる場合、最初の変更時に別バンクへ移行します。4 KiBをまたぐ旧データは読み取り専用。`cat` 等で退避してから初期化してください。保存形式v3は維持します。v0.2以降で1,024 B以上のファイルを保存すると、旧v0.1.xはそのバンクを読めません。旧版へのダウングレードは非対応です。
 - 全バイトが0xFFの未使用ストレージなら初回変更で保存します。未知の形式・破損・消去値が異なる場合は初期ファイルを表示する読み取り専用モードになります。勝手に初期化しません。バックアップのうえ、明示的に初期化する場合のみ `format YES` を実行してください（**全データ消去**）。
 - Flashは書き換え寿命があり、更新時にバンク内の使用ページを再書き込みします。高頻度ログや周期タスクからの連続保存には向きません。未変更のエディタ保存は書き込みを省略します。フラッシュ処理中は協調型タスクの実行が遅れる可能性があります。
 - 電源断耐性はホスト上の模擬テストのみ。実機での停電、消去状態、ドライバや寿命の検証は未実施です。
@@ -199,18 +199,23 @@ end
 | Ctrl+G | 行番号を指定して移動 |
 | Ctrl+Home / Ctrl+End | ファイルの先頭 / 末尾 |
 | Ctrl+D | 行複製 |
-| Ctrl+E | コマンド（save, quit, help） |
+| Ctrl+E | コマンド（save, quit, indent, help） |
+| Ctrl+K | micro: エディタ内クリップボードを空にする |
 | Ctrl+L | 再描画 |
 
 上下移動は短い行を挟んでも目標の表示列を維持します。行ジャンプやエディタコマンドを入力した後は検索語の再入力が必要です。
 
-nano は Ctrl+O 保存、Ctrl+X 終了、Ctrl+K 切り取り、Ctrl+U 貼り付け。どちらも最大1,023 B。`kernel.h` の UNOOS_ROOMY=1 はUndo履歴のみ2,048 Bに拡大し、Flash容量は変わりません。Wi-Fi・802.1X・遠隔シェルは未実装です。
+**Python向けの貼り付け**：対応端末ではブラケットペースト（ESC[200~ ... ESC[201~）中の自動字下げを無効にし、改行・スペース・日本語を保持します。貼り付け中の制御キーは通常の操作になりません（Ctrl+Cで中断）。容量や不正な文字で停止した場合、その時点までの編集は残ります。非対応端末ではmicroのCtrl+E → `indent` → Enterで自動字下げを切替。タブは4スペースに変換します。
+
+**共有2 KiBバッファ**：ファイル本文とコピー内容が同じRAMを使うため、両方の合計（本文終端NUL含む）が2,048 B以内になるように管理します。1,023 B以下なら従来の全選択コピーを維持します。大きなファイルも丸ごと切り取り・貼り付けが可能で、コピーの保持領域が足りない貼り付け・Undo/Redoではコピー内容を消去したことを表示します。通常入力でコピー内容と衝突した場合は編集を拒否し、microではCtrl+K、nanoでは保存して開き直すことでクリップボードを空にできます。
+
+nano は Ctrl+O 保存、Ctrl+X 終了、Ctrl+K 切り取り、Ctrl+U 貼り付け。どちらも最大2,047 B。`kernel.h` の UNOOS_ROOMY=1 はUndo履歴のみ2,048 Bに拡大し、Flash容量は変わりません。Wi-Fi・802.1X・遠隔シェルは未実装です。
 
 ## RAMとテスト
 
-ホスト x86-64 GCC での `sizeof(Kernel)` は **4,144 B**（v0.1.8: 4,312 B、v0.1.7: 4,288 B、v0.1.6: 4,008 B、v0.1.5: 6,048 B）。変数・制御フレームはエディタのクリップボード領域を、検索語と端末入力状態はシェルバッファを再利用。Flash上のファイル形式・容量は不変です。
+ホスト x86-64 GCC の `sizeof(Kernel)` は **4,168 B**（v0.1.9: 4,144 B、v0.1.8: 4,312 B）。新しい実行インターフェースとペースト状態を追加しても増加は24 B。従来の1 KiB本文＋1 KiBクリップボードを一つの2 KiB作業領域に統合し、エディタ、リダイレクト、コピー、shの変数・制御フレーム、Pythonソースに排他的に利用します。ファイル最大長2,047 B、データFlashの総容量3,384 Bは変更しません。
 
-同一の模擬HAL・入力を使用した計測（`tests/bench.cpp`）：
+v0.1.8 → v0.1.9 の同一模擬HAL・入力による過去の比較（`tests/bench.cpp`）：
 
 | 指標 | v0.1.8 | v0.1.9 | 削減 |
 |---|---:|---:|---:|
@@ -223,20 +228,55 @@ nano は Ctrl+O 保存、Ctrl+X 終了、Ctrl+K 切り取り、Ctrl+U 貼り付�
 
 FlashFSはCRCを計算しながらペイロードを一度ずつ処理し、ヘッダーを最後に保存します。未変更のファイル（CRLFやタブを含む）を開いて保存しても再書き込みしません。microは連続入力をまとめて再描画し、操作ごとのFlash参照を削減。UTF-8文字境界は近傍から探索します。上表はホストでの呼び出し数・転送バイト数で、実機の速度や消費電力ではありません。FlashイメージのFNV-1aは両版で一致し、同じ保存処理の消去・書き込み回数は各4回で変わりません。
 
-ホスト `-Os -fstack-usage` の関数単体見積り（旧→新）：editInput 1,120→112 B、editLineAction 256→64 B、execute 560→400 B、mount 912→864 B。ただしcommitは1,232→1,312 Bに増加しました。機能追加によりホスト `-Os` の3オブジェクトのtext合計は54,668→62,696 B（約14.7%増）。いずれもARMの実機総RAM・ROM・呼び出しチェーンの値ではありません。Arduino側HALには64 Bのキャッシュ、保存処理には1,024 Bページバッファが別途必要です。
+v0.1.8 → v0.1.9 当時のホスト `-Os -fstack-usage` の関数単体見積り：editInput 1,120→112 B、editLineAction 256→64 B、execute 560→400 B、mount 912→864 B。ただしcommitは1,232→1,312 Bに増加しました。機能追加によりホスト `-Os` の3オブジェクトのtext合計は54,668→62,696 B（約14.7%増）。いずれもARMの実機総RAM・ROM・呼び出しチェーンの値ではありません。Arduino側HALには64 Bのキャッシュ、保存処理には1,024 Bページバッファが別途必要です。
 
+
+v0.2.0の同一ベンチマークでは、保存時・起動時のFlash読み出し回数、cat呼出し回数、貼り付け時の転送量を維持（起動の出力呼出しのみ6→7、総バイト数は同じ）。ホスト `-Os` のオブジェクトtext合計は62,696→69,285 B（約10.5%増）。editInput 112 B、mount 864 B、commitBytes 1,312 Bの関数単体スタック見積りは同じです。ARMでは実際にビルドして確認する必要があります。
+
+### 再現可能なホストテスト
 
 ```sh
-g++ -std=c++17 -O2 -Wall -Wextra -IUnoOS UnoOS/kernel.cpp UnoOS/editor.cpp UnoOS/learning.cpp tests/test.cpp -o test_uno
-./test_uno
-g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -IUnoOS UnoOS/kernel.cpp UnoOS/editor.cpp UnoOS/learning.cpp tests/test.cpp -o test_san
-ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test_san
-g++ -std=c++17 -O2 -Wall -Wextra -DUNOOS_BENCH_BATCH -IUnoOS UnoOS/kernel.cpp UnoOS/editor.cpp UnoOS/learning.cpp tests/bench.cpp -o bench
-./bench
-g++ -std=c++17 -O2 -IUnoOS UnoOS/kernel.cpp UnoOS/editor.cpp UnoOS/learning.cpp tests/simulator.cpp -pthread -o uno_sim
+make test
+make roomy
+make sanitize
+make bench
+make sim
 ./uno_sim
 ```
 
+`make board` は Arduino CLI と Renesas Core 1.6.0 を導入した環境で独立版をコンパイルします。書き込みは行いません。統合試験用のUnoPythonは独立版Arduinoスケッチには含まれません。
+
 シミュレータでも起動時に日本語メニューが出ます。既定の簡単モードはEnterで操作します。シミュレータのストレージはプロセス内メモリで、`reboot` では保持されますがプロセス終了で消えます。Unix端末ではCtrl+]で終了。Windowsでのホストテストは未実施。
+
+## UnoPythonとの統合（v0.2 試験）
+
+**このリリースは統合準備＋ホスト統合試作です。標準ArduinoスケッチにはPython VMを同梱しません。** 独立版で `python` を実行すると、未搭載であることを日本語で案内します。VMを登録した場合だけ、メニュー9（Pythonを使う）が表示されます。エディタで保存したファイルを `python /home/hello.py` で実行し、`python` で対話モードに入れます。
+
+```text
+UnoOS                (メニュー、シェル、micro、FlashFS、入力の排他管理)
+  LanguageRuntime   (begin / input / tick / end)
+    UnoPythonRuntime (任意の参照アダプター)
+      UnoVM          (別リポジトリ)
+      UnoIO          (ハードウェア依存アダプター)
+```
+
+- `UnoOS/runtime.h`: 実行環境の小さな契約。実行中だけ共有作業領域を借り、終了後はポインタを保持しません。VMは同時にエディタを使えません。
+- `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。成功時だけ保存し、容量・不正入力・禁止パス・I/Oエラーを通知。データFlashの生アクセスやEEPROMの別管理は提供しません。読み込みのパス/容量エラーでは呼出し元のバッファは不変、不正テキスト/I/O障害時には空にします。
+- `integration/UnoPythonRuntime.h`: 0.10の実VMを使う任意の参照アダプター（ファイル実行と1行REPL）。`exit()` / `:quit` で終了。既存UnoPython単体のEEPROM自動実行・`:save` / `:load` / `:erase`・`:paste` は持ち込みません。ファイル作成と保存はUnoOSから行います。
+- `Kernel(board, &pythonRuntime)` の形で組み込む設計です。ボード用UnoIO・無線ライブラリ統合は次段階。実VM処理は同期的で、コールバック内の無限ループや通信待機はUnoIOの割り込み処理で中断できるようにする必要があります。ホスト試験では模擬インタラプトを使います。実機でのCtrl+C、ADC分解能の切替、無線・GPIO・Servoの所有権、全体のRAM/ROM/スタックは未確認です。
+- PythonモードにはGPIO点滅タスクが動いていない時だけ入れます。その他のOSタスクは一時停止し、終了時に再スケジュール（遅延分を連続実行しない）。Ctrl+CはVMコールバックの外でUnoOSへ戻ります。Python側のピン状態やWi-Fi接続を全て元に戻す保証はありません。
+
+### 実VMを使うホスト統合試験
+
+別リポジトリを同じPCに取得します（検証コミットを固定）。VMのソースはUnoOSに複製・同梱しません。
+
+```sh
+git clone https://github.com/physics11688/UnoPython.git ../UnoPython
+git -C ../UnoPython checkout 2917654aeb362c179031b133d0d3fb2eed44b088
+make test-unopython UNOPYTHON_DIR=../UnoPython/UnoPython
+make sanitize-unopython UNOPYTHON_DIR=../UnoPython/UnoPython
+```
+
+検証した内容：実UnoVMの計算、ループ、日本語出力、模擬GPIO、変数を保持するREPL、エラー、模擬Ctrl+C、2,038 Bのファイル実行。テスト用UnoIOは通信を実装しません。VM本体6,416 B、参照アダプター48 B、Kernel 4,168 B（x86-64 GCC、Wi-Fi＋BLE構成のVM）。これらはオブジェクトサイズであり、実機の合計RAM消費ではありません。
 
 参照：Arduino Core DataFlashBlockDevice の公式ソース https://github.com/arduino/ArduinoCore-renesas/tree/main/libraries/BlockDevices 、ボード定義 https://github.com/arduino/ArduinoCore-renesas/blob/main/variants/UNOWIFIR4/pins_arduino.h 。
