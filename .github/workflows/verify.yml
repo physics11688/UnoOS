@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 7649809d9ce23b5b580b4a4b3b670a977d8de39b
+          ref: e7b3ce632cdae7c7718e156ee1695fbf08e78893
           path: deps/UnoPython
           persist-credentials: false
       - run: make test roomy
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 7649809d9ce23b5b580b4a4b3b670a977d8de39b
+          ref: e7b3ce632cdae7c7718e156ee1695fbf08e78893
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2

@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 7649809d9ce23b5b580b4a4b3b670a977d8de39b
+git -C ../UnoPython checkout e7b3ce632cdae7c7718e156ee1695fbf08e78893
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -66,10 +66,10 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 
 | | プログラムFlash | 静的RAM |
 |---|---:|---:|
-| 標準 | 175,796 B | 16,796 B |
-| 公式無線ライブラリ版（`--official-radio`） | 203,812 B | 19,276 B |
+| 標準 | 176,412 B | 18,792 B |
+| 公式無線ライブラリ版（`--official-radio`） | 203,260 B | 21,256 B |
 
-GCC 13.2.1とRenesas Core 1.6.0のソースを使った手元のリンク結果です。公式ツールチェーンでは静的RAMが約2 KB大きくなります。残りをスタックとヒープで共有します。
+公式ツールチェーン（Renesas Core 1.6.0）での自動ビルドの実測です。残りをスタックとヒープで共有します。
 
 **実機では未確認です。** Ctrl+C、保存、無線、長時間動作はPC上の模擬ボードでのテストだけです。
 

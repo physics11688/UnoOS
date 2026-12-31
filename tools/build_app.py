@@ -106,8 +106,10 @@ def universal(parts):
         magic, kind = struct.unpack("<II", data[:8])
         if magic != 0xFEEDFACF or kind not in kinds:
             raise SystemExit("not a macOS program")
+        # Nothing may follow the last program: codesign refuses such a file.
+        body += bytes(-len(body) % (1 << align))
         header += struct.pack(">IIIII", kind, kinds[kind], offset + len(body), len(data), align)
-        body += data + bytes(-len(data) % (1 << align))
+        body += data
     return header.ljust(offset, b"\0") + body
 
 
@@ -120,7 +122,10 @@ def package(name, programs, licenses, out):
         app = folder / "UnoOS.app/Contents"
         program = app / "MacOS/UnoOS"
         program.parent.mkdir(parents=True)
-        program.write_bytes(universal([path.read_bytes() for path in programs]))
+        if sys.platform == "darwin":
+            subprocess.run(["lipo", "-create", "-output", str(program), *map(str, programs)], check=True)
+        else:
+            program.write_bytes(universal([path.read_bytes() for path in programs]))
         (app / "Info.plist").write_bytes(plistlib.dumps({
             "CFBundleIdentifier": "com.github.physics11688.unoos", "CFBundleName": "UnoOS", "CFBundleExecutable": "UnoOS",
             "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.3", "CFBundleVersion": "1",
@@ -128,6 +133,7 @@ def package(name, programs, licenses, out):
         program.chmod(0o755)
         if sys.platform == "darwin":
             subprocess.run(["codesign", "--force", "--sign", "-", str(app.parent)], check=True)
+            subprocess.run(["codesign", "--verify", "--strict", "--all-architectures", str(app.parent)], check=True)
         else:
             print("Note: made without codesign; build on a Mac for a download that opens there.")
     else:

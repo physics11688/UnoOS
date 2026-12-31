@@ -89,7 +89,7 @@ while True:
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 7649809d9ce23b5b580b4a4b3b670a977d8de39b
+git -C ../UnoPython checkout e7b3ce632cdae7c7718e156ee1695fbf08e78893
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
 git -C ../KakisuteApp checkout 394c7a1fa2380dc6c9f5e892e6b9464e98252513
 python3 tools/build_app.py
