@@ -6,10 +6,10 @@
 #include <array>
 #include <random>
 struct Fake:uno::HAL{
- uint32_t clock=0; std::string text; uint8_t mem[8192]; int pins[14]{}; bool reset=false; int capacity=8192; int budget=-1; unsigned erases=0,programs=0;
+ uint32_t clock=0; std::string text; uint8_t mem[8192]; int pins[14]{}; unsigned writes[14]{}; bool reset=false; int capacity=8192; int budget=-1; unsigned erases=0,programs=0;
  Fake(){memset(mem,255,sizeof(mem));}
  uint32_t now()override{return clock;} void output(const char*s)override{text+=s;}
- void mode(int,int)override{} int digital(int p)override{return pins[p];} void digital(int p,int v)override{pins[p]=v;}
+ void mode(int,int)override{} int digital(int p)override{return pins[p];} void digital(int p,int v)override{pins[p]=v;writes[p]++;}
  int analog(int p)override{return 100+p;} void pwm(int p,int v)override{pins[p]=v;} void reboot()override{reset=true;}
  int storeSize()override{return capacity;} uint8_t loadByte(int p)override{return mem[p];} bool eraseBlock(int p)override{if(p<0||p%1024||p+1024>storeSize())return false;++erases;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;mem[p+i]=255;}return true;} bool programBlock(int p,const uint8_t* b)override{if(p<0||p%1024||p+1024>storeSize())return false;++programs;for(int i=0;i<1024;i++){if(budget==0)return false;if(budget>0)--budget;if(mem[p+i]!=255)return false;mem[p+i]=b[i];}return true;}
 };
@@ -186,6 +186,109 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  gkey("\x07" "3\n");gkey("Y\x07" "99\n");assert(gh.text.find("Line not found")!=std::string::npos);
  gkey("\x1b[1;5H!\x1b[1;5F?\x13\x11");gh.text.clear();gk.run("cat /tmp/goto");assert(gh.text==u8"!日本X語abc\r\nx\r\nY日本語abc?");
  std::cout<<"PASS: editor go-to-line, document boundaries, sticky Japanese visual column\n";
+ // Beginner workflow entirely through serial menu, including Japanese filenames
+ // with spaces, editor function keys, and explicit saves.
+ Fake ui;uno::Kernel uik(ui);uik.boot();
+ auto uiKeys=[&](const std::string& v){for(char c:v)uik.input(c);};
+ assert(ui.text.find(u8"はじめよう")!=std::string::npos&&ui.text.find(u8"選択 > ")!=std::string::npos);
+ assert(ui.erases==0&&ui.programs==0);
+ uiKeys("9\n");assert(ui.text.find(u8"その番号はありません")!=std::string::npos);uiKeys("7\n");
+ uiKeys("1\n");assert(ui.text.find(u8"新しいファイル")!=std::string::npos&&ui.text.find(u8"F2 保存")!=std::string::npos);
+ uiKeys(u8"こんにちは Arduino");assert(ui.erases==0);
+ uiKeys("\x1bOQ\x1b[21~");assert(ui.text.find(u8"保存しました")!=std::string::npos);
+ assert(ui.erases>0&&ui.programs>0);
+ uiKeys("2\n");assert(ui.text.find(u8"メモ.txt")!=std::string::npos);
+ uiKeys("N\n");assert(ui.text.find(u8"ファイル名 > ")!=std::string::npos);
+ uiKeys("not/a/file\n");assert(ui.text.find(u8"使用できない名前")!=std::string::npos);
+ uiKeys(u8"実験 note.txt\n");uiKeys(u8"測定結果");uiKeys("\x1b[12~\x1b[21~");
+ uiKeys("N\n");uiKeys(u8"実験 note.txt\n");assert(ui.text.find(u8"同じ名前")!=std::string::npos);
+ uiKeys("\x03");uiKeys("0\n");
+ // LED hardware menu manually changes state and stops its own blink task.
+ uiKeys("3\n1\n");assert(ui.pins[13]==1);uiKeys("2\n");assert(ui.pins[13]==0);
+ uiKeys("3\n");assert(ui.pins[13]==0);ui.clock+=500;uik.tick();assert(ui.pins[13]==1);
+ uiKeys("4\n");assert(ui.pins[13]==0);ui.clock+=1000;uik.tick();assert(ui.pins[13]==0);
+ uiKeys("5\n");assert(ui.text.find("A0 = 100 / 1023")!=std::string::npos);uiKeys("0\n");
+ // Starter is delivered in RAM and never silently saved or overwrites an existing file.
+ unsigned writesBefore=ui.programs;uiKeys("4\n");assert(ui.text.find(u8"数字を変えてみよう")!=std::string::npos&&ui.programs==writesBefore);
+ uiKeys("\x11");assert(ui.text.find(u8"未保存の変更")!=std::string::npos);uiKeys("n");assert(ui.programs==writesBefore);
+ uiKeys("5\n");assert(ui.text.find(u8"先に 4")!=std::string::npos);
+ uiKeys("4\n\x13\x11");assert(ui.programs>writesBefore);writesBefore=ui.programs;
+ ui.text.clear();uiKeys("5\r\n");assert(ui.text.find(u8"実行: /home/led.sh")!=std::string::npos);
+ unsigned ledBefore=ui.writes[13],onEdges=0;int prev=ui.pins[13];
+ for(int z=0;z<2200;z++){ui.clock++;uik.tick();if(ui.pins[13]&&!prev)onEdges++;prev=ui.pins[13];}
+ assert(onEdges==3&&ui.writes[13]>=ledBefore+6&&ui.pins[13]==0&&ui.programs==writesBefore);
+ assert(ui.text.find(u8"できた！")!=std::string::npos&&ui.text.find(u8"実行完了")!=std::string::npos);
+ ui.text.clear();uiKeys("5\n");for(int z=0;z<5;z++)uik.tick();assert(ui.pins[13]==1);
+ uiKeys("\x03");assert(!ui.pins[13]&&ui.text.find(u8"中断しました")!=std::string::npos);
+ uiKeys("0\n");ui.text.clear();uik.run(u8"cat /home/メモ.txt");assert(ui.text==u8"こんにちは Arduino");
+ ui.text.clear();uik.run(u8"cat '/home/実験 note.txt'");assert(ui.text==u8"測定結果");
+ ui.text.clear();uik.run("cat /home/led.sh");assert(ui.text.find("repeat 3")!=std::string::npos);
+ // Re-open a customized lesson from the menu, verify no replacement.
+ uik.run("micro /home/led.sh");uiKeys("\x01" "echo customized\x13\x11");uik.run("menu");uiKeys("4\n");assert(ui.text.find("customized")!=std::string::npos);uiKeys("\x11");
+ ui.text.clear();uik.run("cat /home/led.sh");assert(ui.text=="echo customized");
+ // File browser navigates subdirectories, and 0 goes back up one level.
+ Fake fb;uno::Kernel fbk(fb);fbk.boot();auto fbKeys=[&](const std::string& v){for(char c:v)fbk.input(c);};
+ fbk.run(u8"mkdir /home/授業");fbk.run(u8"echo '学習' > /home/授業/記録.txt");
+ fbKeys("menu\n7\n2\n1\n");assert(fb.text.find(u8"ファイル: /home/授業")!=std::string::npos);fbKeys("1\n");assert(fb.text.find(u8"記録.txt")!=std::string::npos&&fb.text.find(u8"学習")!=std::string::npos);
+ fbKeys("\x11");fb.text.clear();fbKeys("0\n");assert(fb.text.find(u8"ファイル: /home =====")!=std::string::npos);
+ // Reboot from populated flash retains guided files.
+ uno::Kernel reUi(ui);reUi.boot();ui.text.clear();reUi.run(u8"cat '/home/実験 note.txt'");assert(ui.text==u8"測定結果");
+ std::cout<<"PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\\n";
+ // Default Arduino IDE Serial Monitor flow: every action is a line plus Enter.
+ // No ANSI escape sequences or control keys required for writing or running.
+ Fake plain;uno::Kernel plk(plain);plk.boot();auto plKeys=[&](const std::string& v){for(char c:v)plk.input(c);};
+ assert(plain.text.find(u8"かんたんモード")!=std::string::npos);
+ plain.text.clear();plKeys("\r\n");assert(plain.text.find(u8"はじめよう")!=std::string::npos);
+ plKeys(u8"1\r\n1\r\n最初の行\r\n1\r\n二行目\r\n2\r\n1\r\n変更した行\r\n3\r\n2\r\n6\r\n5\r\n");
+ assert(plain.text.find(u8"保存しました")!=std::string::npos);
+ unsigned plainWrites=plain.programs;
+ plKeys(u8"1\r\n1\r\nこれは破棄\r\n0\r\n2\r\n");assert(plain.programs==plainWrites);
+ plKeys(u8"2\r\nN\r\nレポート.txt\r\n1\r\n0\r\n1\r\n\r\n5\r\n0\r\n");
+ plKeys("4\r\n2\r\n2\r\nrepeat 2\r\n2\r\n4\r\n  sleep 20\r\n2\r\n6\r\n  sleep 20\r\n5\r\n");
+ plKeys("5\r\n");unsigned plainOn=0;int lastLed=plain.pins[13];for(int q=0;q<200;q++){plain.clock++;plk.tick();if(plain.pins[13]&&!lastLed)plainOn++;lastLed=plain.pins[13];}
+ assert(plainOn==2&&!plain.pins[13]&&plain.text.find(u8"実行完了")!=std::string::npos);
+ plKeys("5\r\n");for(int q=0;q<4;q++)plk.tick();assert(plain.pins[13]);
+ plKeys("0\r\n");assert(!plain.pins[13]&&plain.text.find(u8"中断しました")!=std::string::npos);
+ // Failed save stays in the editor and does not discard the text.
+ plKeys(u8"1\r\n1\r\n保存再試行\r\n");plain.budget=0;plKeys("5\r\n");assert(plain.text.find(u8"容量不足・書込み不可")!=std::string::npos);
+ plain.budget=-1;plKeys("5\r\n");assert(plain.text.find(u8"保存しました")!=std::string::npos);
+ assert(plain.text.find('\x1b')==std::string::npos);
+ plKeys("0\r\n");plain.text.clear();plk.run(u8"cat /home/メモ.txt");assert(plain.text==u8"変更した行\r\n二行目\r\n保存再試行\r\n");
+ plain.text.clear();plk.run(u8"cat /home/レポート.txt");assert(plain.text=="0\r\n\r\n");
+ plain.text.clear();plk.run("cat /home/led.sh");assert(plain.text.find("repeat 2\r\n")!=std::string::npos);
+ std::cout<<"PASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes\n";
+ // Script runner: bounded foreground commands, timed waits without blocking the
+ // cooperative scheduler, wraparound, line-aware errors, no flash writes while running.
+ Fake sf;uno::Kernel sfk(sf);sfk.boot();
+ auto sfKeys=[&](const std::string& v){for(char c:v)sfk.input(c);};
+ auto writeScript=[&](const std::string& path,const std::string& body){sfk.run(("micro "+path).c_str());sfKeys("\x01");sfKeys(body);sfKeys("\x13\x11");};
+ auto testScript=[&](const std::string& path,const std::string& body,const std::string& expected){writeScript(path,body);sf.text.clear();unsigned before=sf.programs;sfk.run(("sh "+path).c_str());for(int q=0;q<30;q++){sf.clock++;sfk.tick();}assert(sf.text.find(expected)!=std::string::npos&&sf.programs==before);};
+ writeScript("/tmp/t.sh",u8"# LED\nrepeat 2\n  gpio 13 1\nsleep 30\n  gpio 13 0\nsleep 30\nend\necho done");
+ sfk.run("spawn blink 12 20");
+ sf.clock=0xfffffff0u; // reset task timing by replacing job before near-wrap script
+ sfk.run("kill 2");sfk.run("spawn blink 12 20");
+ sf.text.clear();sfk.run("sh /tmp/t.sh");
+ for(int q=0;q<4;q++){sfk.tick();}assert(sf.pins[13]==1&&!sf.pins[12]);
+ sf.clock+=20;sfk.tick();assert(sf.pins[12]==1&&sf.pins[13]==1);
+ sf.clock+=9;sfk.tick();assert(sf.pins[13]==1);sf.clock++;sfk.tick();assert(sf.pins[13]==0);
+ for(int q=0;q<200;q++){sf.clock++;sfk.tick();}
+ assert(sf.text.find("done\r\n")!=std::string::npos&&sf.text.find(u8"実行完了")!=std::string::npos);
+ sfk.run("echo keep > /tmp/keep");
+ testScript("/tmp/x.sh","rm /tmp/keep\necho skipped",u8"1行目");assert(sf.text.find("skipped\r\n")==std::string::npos);
+ sf.text.clear();sfk.run("cat /tmp/keep");assert(sf.text=="keep\r\n");
+ testScript("/tmp/x.sh","echo overwrite > /tmp/keep",u8"エラーで停止");
+ sf.text.clear();sfk.run("cat /tmp/keep");assert(sf.text=="keep\r\n");
+ testScript("/tmp/x.sh","sh /tmp/t.sh",u8"エラーで停止");
+ testScript("/tmp/x.sh","repeat 2\nrepeat 2\nend\nend",u8"2行目");
+ testScript("/tmp/x.sh","repeat 1\necho no end",u8"end がありません");
+ testScript("/tmp/x.sh","end",u8"エラーで停止");
+ testScript("/tmp/x.sh","sleep 60001",u8"エラーで停止");
+ testScript("/tmp/x.sh","echo "+std::string(192,'a'),u8"長さまたは文字");
+ testScript("/tmp/x.sh",u8"echo \"日本語\"\n# コメント\n\nadc 0",u8"日本語\r\n");
+ writeScript("/tmp/x.sh","sleep 60000\necho should-not-run");sf.text.clear();sfk.run("sh /tmp/x.sh");sfk.tick();sfKeys("echo ignored\n");sfKeys("\x03");
+ sf.clock+=60001;sfk.tick();assert(sf.text.find("should-not-run\r\n")==std::string::npos&&sf.text.find(u8"中断しました")!=std::string::npos);
+ sf.text.clear();sfk.run("pwd");assert(sf.text=="/\r\n");
+ std::cout<<"PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling\n";
  std::cout<<"PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting\n";
  std::cout<<"PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo\n";
  std::cout<<"PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot\n";

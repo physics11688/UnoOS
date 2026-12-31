@@ -39,6 +39,16 @@ class Kernel {
   uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[8]{};
   bool overflow=false, sawCR=false; utf8::Input shellUtf;
   void shellDraw(); void remember(); void recall(bool); void complete();
+  uint8_t menuPage=0, browserDir=0; bool simpleUI=true;
+  void showMenu(); void menuChoice(unsigned); void menuName(const char*); void guide();
+  bool menuFilePath(const char*,char*); bool menuSelect(const char*);
+  struct Script {
+    uint32_t due=0; uint16_t pos=0, row=0, loopPos=0, loopRow=0;
+    int8_t node=-1; uint8_t remaining=0, stopKey=0; bool active=false, waiting=false, lesson=false;
+  } script;
+  void startScript(const char*,bool=false); void scriptTick();
+  void stopScript(const char*); bool scriptAllowed(const char*,bool);
+  void scriptControl(int,char**);
   char pathBuf[96]{}; uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
   void out(const char*); void fmt(const char*,...); void error(const char*);
   int child(int,const char*) const; int resolve(const char*) const;
@@ -52,7 +62,7 @@ class Kernel {
   bool save(); bool load(); 
   struct EditState { uint16_t offset, at, removed, inserted, before, after; };
   struct Editor {
-    bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false;
+    bool active=false, dirty=false, confirm=false, cr=false, nano=false, selecting=false, undoLost=false, simple=false;
     utf8::Input utf; uint8_t esc=0, mode=0; char seq[12]{}; size_t seqLen=0;
     uint16_t pos=0, size=0, top=0, left=0, anchor=0, goalCol=0xffff;
     char data[FileBytes]{}, cut[FileBytes]{};
@@ -60,7 +70,7 @@ class Kernel {
     EditState history[UndoSteps]{}; char undo[UndoBytes]{};
     uint16_t undoUsed=0; uint8_t historySize=0, historyIndex=0; int8_t savedNode=-1;
   } ed;
-  void editOpen(const char*,bool); void editInput(char); void editDraw(const char* = "");
+  void editOpen(const char*,bool,const char* starter=nullptr,bool simple=false); void editInput(char); void editLineInput(char); void editLineAction(const char*); void editLineDraw(const char*); void editDraw(const char* = "");
   bool editSave(); void editClose(); bool editInsert(const char*,size_t);
   bool editReplace(size_t,size_t,const char*,size_t,size_t);
   bool editRecord(size_t,size_t,const char*,size_t,size_t); void editDirty(); void editUndo(bool); void editFind(); void editReset();

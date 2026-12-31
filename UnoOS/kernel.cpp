@@ -11,7 +11,7 @@ static bool number(const char* s,long lo,long hi,long& n) {
   char* e; errno=0; n=strtol(s,&e,10); return !errno&&!*e&&n>=lo&&n<=hi;
 }
 static bool eq(const char*a,const char*b){return strcmp(a,b)==0;}
-static const char commands[]="help uname uptime pwd ls cd cat echo mkdir touch rm cp mv grep wc head tail history micro nano ps spawn kill free df gpio adc pwm save load format reboot clear";
+static const char commands[]="menu guide sh help uname uptime pwd ls cd cat echo mkdir touch rm cp mv grep wc head tail history micro nano ps spawn kill free df gpio adc pwm save load format reboot clear";
 static bool validName(const char*s){return *s&&strlen(s)<NameBytes&&!eq(s,".")&&!eq(s,"..")&&!strchr(s,'/')&&utf8::valid(s,strlen(s));}
 static int pinName(const char* p,const char* prefix,int max){ size_t n=strlen(prefix); long v; return !strncmp(p,prefix,n)&&number(p+n,0,max,v)?int(v):-1; }
 static bool pwmPin(int p){return p==3||p==5||p==6||p==9||p==10||p==11;}
@@ -30,7 +30,7 @@ void Kernel::initFS(){memset(nodes,0,sizeof(nodes));nodes[0].used=nodes[0].dir=1
 void Kernel::path(int i,char*b,size_t cap) const {int stack[Nodes],n=0;while(i&&n<Nodes){stack[n++]=i;i=nodes[i].parent;}size_t pos=0;b[pos++]='/';while(n){const char*s=nodes[stack[--n]].name;size_t k=strlen(s);if(pos+k+(n?1:0)>=cap){snprintf(b,cap,"(path too long)");return;}memcpy(b+pos,s,k);pos+=k;if(n)b[pos++]='/';}b[pos]=0;}
 bool Kernel::deviceWrite(const char* p,const char*s){long v;char b[24];size_t n=strlen(s);while(n&&isspace((unsigned char)s[n-1]))--n;if(n>=sizeof(b)){error("value too long");return false;}memcpy(b,s,n);b[n]=0;int pin=pinName(p,"gpio",13);if(pin>=0){if(!number(b,0,1,v)){error("GPIO expects 0 or 1");return false;}h.mode(pin,1);h.digital(pin,v);return true;}pin=pinName(p,"pwm",13);if(pin>=0&&pwmPin(pin)){if(!number(b,0,255,v)){error("PWM expects 0..255");return false;}h.mode(pin,1);h.pwm(pin,v);return true;}error("unknown or read-only device");return false;}
 bool Kernel::writeFile(const char*s,const char*data,bool append){int p;char b[NameBytes];if(!parentOf(s,p,b)){error("invalid path");return false;}if(p==child(0,"dev")){if(append){error("cannot append to device");return false;}return deviceWrite(b,data);}if(p==child(0,"proc")||p==child(0,"bin")){error("read-only directory");return false;}int i=child(p,b);if(i>=0&&nodes[i].dir){error("is a directory");return false;}size_t old=(append&&i>=0)?nodes[i].length:0;if(old+strlen(data)>=FileBytes){error("file capacity exceeded");return false;}bool fresh=i<0;if(fresh)i=create(p,b,false);if(i<0){error("filesystem full");return false;}if(!setFile(i,data,append)){if(fresh)nodes[i]=Node{};error("flash full, locked or write failed");return false;}return true;}
-bool Kernel::readFile(const char*s){int p;char b[NameBytes];if(parentOf(s,p,b)){if(p==child(0,"dev")){int pin=pinName(b,"gpio",13);if(pin>=0){fmt("%d\r\n",h.digital(pin));return true;}pin=pinName(b,"adc",5);if(pin>=0){fmt("%d\r\n",h.analog(pin));return true;}error("unknown or write-only device");return false;}if(p==child(0,"proc")){if(eq(b,"uptime")){fmt("%lu\r\n",(unsigned long)(h.now()-started)/1000);return true;}if(eq(b,"meminfo")){fmt("Physical RAM: 32768 B\r\nKernel object: %u B\r\nFile data RAM pool: 0 B\r\nCommit page stack: %u B\r\n",(unsigned)sizeof(Kernel),(unsigned)BlockBytes);fmt("Undo pool: %u B\r\nProfile: %s\r\n",(unsigned)UndoBytes,UNOOS_ROOMY?"roomy":"compact");return true;}if(eq(b,"version")){out("UnoOS 0.1.7 armv7e-m\r\n");return true;}error("unknown proc entry");return false;}}
+bool Kernel::readFile(const char*s){int p;char b[NameBytes];if(parentOf(s,p,b)){if(p==child(0,"dev")){int pin=pinName(b,"gpio",13);if(pin>=0){fmt("%d\r\n",h.digital(pin));return true;}pin=pinName(b,"adc",5);if(pin>=0){fmt("%d\r\n",h.analog(pin));return true;}error("unknown or write-only device");return false;}if(p==child(0,"proc")){if(eq(b,"uptime")){fmt("%lu\r\n",(unsigned long)(h.now()-started)/1000);return true;}if(eq(b,"meminfo")){fmt("Physical RAM: 32768 B\r\nKernel object: %u B\r\nFile data RAM pool: 0 B\r\nCommit page stack: %u B\r\n",(unsigned)sizeof(Kernel),(unsigned)BlockBytes);fmt("Undo pool: %u B\r\nProfile: %s\r\n",(unsigned)UndoBytes,UNOOS_ROOMY?"roomy":"compact");return true;}if(eq(b,"version")){out("UnoOS 0.1.8 armv7e-m\r\n");return true;}error("unknown proc entry");return false;}}
  int i=regularFile(s);if(i<0)return false;readRange(i,0,nodes[i].length);return true;}
 int Kernel::regularFile(const char* s){int i=resolve(s);if(i<=0||nodes[i].dir){error("not a regular file");return -1;}return i;}
 void Kernel::readRange(int i,size_t a,size_t b){for(size_t j=a;j<b;j++){char c=fileByte(i,j);if(!captureOn&&c=='\n'&&(!j||fileByte(i,j-1)!='\r'))out("\r");char text[]={c,0};out(text);}}
@@ -113,8 +113,9 @@ bool Kernel::commit(int changed,const char* data,bool append){
  return mount(target,true);
 }
 bool Kernel::save(){return !writeLocked&&(bank>=0||commit());}
-void Kernel::boot(){started=h.now();bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=false;captureOn=false;shellUtf.reset();editReset();h.output("\r\nUnoOS 0.1.7 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}h.output("Type help.\r\n");prompt();}
+void Kernel::boot(){started=h.now();bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;browserDir=0;simpleUI=true;editReset();h.output("\r\nUnoOS 0.1.8 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");showMenu();prompt();}
 void Kernel::prompt(){
+ if(menuPage){h.output(menuPage==4?"ファイル名 > ":"選択 > ");shellCols=menuPage==4?66:72;return;}
  char b[96];path(cwd,b,sizeof(b));size_t n=strlen(b),cells=utf8::cells(b,0,n);
  // Keep a predictable one-line viewport on ordinary 80-column terminals.
  if(cells>30){size_t a=0;while(a<n&&utf8::cells(b,a,n)>27)a=utf8::next(b,n,a);fmt("root@uno:...%s# ",b+a);cells=3+utf8::cells(b,a,n);}
@@ -140,6 +141,7 @@ void Kernel::remember(){
 }
 void Kernel::recall(bool older){
  if(!historyUsed||overflow)return;
+ if(menuPage==4)return;
  if(older){size_t next=historyAt==HistoryBytes?0:historyAt+strlen(history+historyAt)+1;if(next>=historyUsed)return;historyAt=next;}
  else {if(historyAt==HistoryBytes)return;if(!historyAt){historyAt=HistoryBytes;line[0]=0;len=cursor=0;shellDraw();return;}size_t p=0;while(p+strlen(history+p)+1<historyAt)p+=strlen(history+p)+1;historyAt=p;}
  strcpy(line,history+historyAt);len=cursor=strlen(line);shellDraw();
@@ -167,13 +169,18 @@ void Kernel::complete(){
  if(common>len||count==1){memcpy(line+len,first+len,common-len);len=common;if(count==1&&len+1<LineBytes)line[len++]=' ';line[len]=0;cursor=len;shellDraw();}
  else{h.output("\r\n");for(const char* p=commands;*p;){size_t n=strcspn(p," ");if(n>=len&&!strncmp(p,line,len))fmt("%.*s ",(int)n,p);p+=n;if(*p)p++;}h.output("\r\n");shellDraw();}
 }
-void Kernel::tick(){uint32_t n=h.now();for(auto&t:tasks)if(t.used&&int32_t(n-t.due)>=0){t.due=n+t.interval;t.count++;if(t.kind==1){t.state=!t.state;h.digital(t.pin,t.state);}}}
+void Kernel::tick(){uint32_t n=h.now();for(auto&t:tasks)if(t.used&&int32_t(n-t.due)>=0){t.due=n+t.interval;t.count++;if(t.kind==1){t.state=!t.state;h.digital(t.pin,t.state);}}if(script.active)scriptTick();}
 void Kernel::input(char c){
- if(ed.active){if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=false;editInput(c);return;}
+ if(script.active){
+  if(c==3){sawCR=false;stopScript("中断しました");return;}
+  if(c=='\r'||c=='\n'){bool stop=script.stopKey==1;script.stopKey=0;if(stop){stopScript("中断しました");sawCR=c=='\r';}return;}
+  script.stopKey=c=='0'&&script.stopKey==0?1:2;return;
+ }
+ if(ed.active){if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=false;if(ed.simple){editLineInput(c);if(c=='\r'&&!ed.active)sawCR=true;}else editInput(c);return;}
  unsigned char u=c;if(u<32||u==127)shellUtf.reset();
  if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=c=='\r';
- if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(overflow)error("line too long");else {line[len]=0;remember();execute(line);}len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(!ed.active)prompt();return;}
- if(c==3||c==21){shellEsc=0;len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(c==3){h.output("^C\r\n");prompt();}else shellDraw();return;}
+ if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(overflow)error("line too long");else {line[len]=0;if(menuPage==4)menuName(line);else {if(!menuSelect(line)){remember();execute(line);}}}len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(!ed.active&&!script.active)prompt();return;}
+ if(c==3||c==21){shellEsc=0;len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(c==3){h.output("^C\r\n");if(menuPage==4){menuPage=3;showMenu();}prompt();}else shellDraw();return;}
  if(c==27){shellEsc=1;shellSeqLen=0;return;}
  auto erase=[&](size_t a,size_t b){if(a==b)return;memmove(line+a,line+b,len-b+1);len-=b-a;cursor=utf8::ceilBoundary(line,len,a);shellDraw();};
  if(shellEsc==1){shellEsc=(c=='['||c=='O')?2:0;return;}
@@ -192,7 +199,7 @@ void Kernel::input(char c){
  }
  if(overflow)return;
  if(c==16||c==14){recall(c==16);return;}
- if(c==9){complete();return;}
+ if(c==9){if(menuPage!=4)complete();return;}
  if(c==1||c==5||c==2||c==6){cursor=c==1?0:c==5?len:c==2?utf8::prev(line,len,cursor):utf8::next(line,len,cursor);shellDraw();return;}
  if(c==11){erase(cursor,len);return;}
  if(c==4){erase(cursor,utf8::next(line,len,cursor));return;}
@@ -202,15 +209,35 @@ void Kernel::input(char c){
  bool atEnd=cursor==len;memmove(line+cursor+n,line+cursor,len-cursor+1);memcpy(line+cursor,shellUtf.buf,n);len+=n;cursor=utf8::ceilBoundary(line,len,cursor+n);
  if(atEnd&&utf8::cells(line,0,len)<=shellCols-2u)h.output(shellUtf.buf);else shellDraw();
 }
-void Kernel::run(const char*s){if(ed.active){error("editor active; use terminal input");return;}if(!utf8::valid(s,strlen(s))){error("invalid UTF-8 command");return;}if(strlen(s)>=LineBytes){error("line too long");return;}char b[LineBytes];strcpy(b,s);execute(b);}
+void Kernel::run(const char*s){if(script.active){error("script running; Ctrl+C to stop");return;}if(ed.active){error("editor active; use terminal input");return;}if(!utf8::valid(s,strlen(s))){error("invalid UTF-8 command");return;}if(strlen(s)>=LineBytes){error("line too long");return;}char b[LineBytes];strcpy(b,s);execute(b);}
 // Lexer with quote/escape support and one output redirection.
 void Kernel::execute(char*s){char tok[LineBytes+1];char*argv[16];int argc=0;size_t w=0;bool red=false,append=false;pathBuf[0]=0;commandError=false;while(*s){while(isspace((unsigned char)*s))s++;if(!*s)break;if(*s=='>'){if(red){error("multiple redirects");return;}red=true;s++;if(*s=='>'){append=true;s++;}continue;}if(*s=='|'||*s=='<'||*s=='&'||*s==';'){error("operator not supported");return;}if((red&&pathBuf[0])||(!red&&argc>=16)){error("too many arguments");return;}size_t start=w;char quote=0;while(*s){char c=*s;if(!quote&&(isspace((unsigned char)c)||strchr("><|&;",c)))break;s++;if(c=='\\'&&quote!='\''){if(!*s){error("trailing escape");return;}tok[w++]=*s++;}else if(c=='\''||c=='"'){if(!quote)quote=c;else if(quote==c)quote=0;else tok[w++]=c;}else tok[w++]=c;}if(quote){error("unterminated quote");return;}tok[w++]=0;if(red){if(!tok[start]||strlen(tok+start)>=sizeof(pathBuf)){error("invalid redirect");return;}strcpy(pathBuf,tok+start);}else argv[argc++]=tok+start;}
- if(!argc){if(red)error("missing command");return;}if(red&&!pathBuf[0]){error("missing redirect target");return;}if(red){ // Only read-only output commands may be redirected.
+ if(!argc){if(red)error("missing command");return;}if(red&&!pathBuf[0]){error("missing redirect target");return;}if(script.active&&!scriptAllowed(argv[0],red))return;if(!script.active)menuPage=0;if(red){ // Only read-only output commands may be redirected.
  const char* allowed[]={"echo","cat","ls","pwd","uname","uptime","ps","free","df","help","adc","gpio","grep","wc","head","tail","history"};bool ok=false;for(auto x:allowed)if(eq(argv[0],x))ok=true;if(eq(argv[0],"gpio")&&argc!=2)ok=false;if(!ok){error("command cannot be redirected");return;}captureOn=true;captured=0;ed.data[0]=0;captureFull=false;}
  command(argc,argv);captureOn=false;if(red&&!commandError){if(captureFull)error("redirect output exceeds file capacity");else writeFile(pathBuf,ed.data,append);}}
 void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*s){return eq(c,s);};auto args=[&](int lo,int hi){if(ac<lo||ac>hi){error("wrong number of arguments (see help)");return false;}return true;};
- if(is("help")){if(!args(1,1))return;out("help uname uptime pwd ls cd cat echo mkdir touch rm cp mv\r\ngrep wc head tail history micro nano ps spawn kill free df\r\ngpio adc pwm save load format reboot clear\r\nspawn blink PIN MS | spawn counter MS | kill PID\r\ngpio PIN [0|1|in|out|pullup] | adc CHANNEL | pwm PIN VALUE\r\necho TEXT > FILE | echo TEXT >> FILE\r\ncp SRC DEST | mv SRC DEST | grep [-n] TEXT FILE\r\nwc FILE | head/tail [-n N] FILE\r\n");}
- else if(is("uname")){if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out("UnoOS 0.1.7 armv7e-m RA4M1\r\n");}
+ if(is("menu")){if(args(1,1)){menuPage=1;showMenu();}}
+ else if(is("guide")){if(args(1,1))guide();}
+ else if(is("sh")){if(args(2,2))startScript(av[1]);}
+ else if(is("sleep")||is("repeat")||is("end")){scriptControl(ac,av);}
+ else if(is("help")){if(!args(1,2))return;if(ac==1){out(
+ "はじめに: menu で日本語メニューを表示します。\r\n"
+ "ファイル  ls /home | cat ファイル | micro ファイル\r\n"
+ "移動      pwd | cd 場所 | mkdir 名前 | cp 元 先 | mv 元 先\r\n"
+ "Arduino   gpio 13 1 (点灯) | gpio 13 0 (消灯) | adc 0\r\n"
+ "プログラム sh ファイル | guide (練習ガイド)\r\n"
+ "詳しいコマンド一覧は help all。Tabで名前を補完。\r\n");return;}
+ if(!eq(av[1],"all")){error("usage: help [all]");return;}out(
+ "menu guide sh help uname uptime pwd ls cd cat echo mkdir touch rm cp mv\r\n"
+ "grep wc head tail history micro nano ps spawn kill free df\r\n"
+ "gpio adc pwm save load format reboot clear\r\n"
+ "spawn blink PIN MS | spawn counter MS | kill PID\r\n"
+ "gpio PIN [0|1|in|out|pullup] | adc CHANNEL | pwm PIN VALUE\r\n"
+ "echo TEXT > FILE | echo TEXT >> FILE\r\n"
+ "cp SRC DEST | mv SRC DEST | grep [-n] TEXT FILE\r\n"
+ "wc FILE | head/tail [-n N] FILE\r\n"
+ "sh FILE: one command per line; sleep MS; repeat N / end\r\n");}
+ else if(is("uname")){if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out("UnoOS 0.1.8 armv7e-m RA4M1\r\n");}
  else if(is("uptime")){if(args(1,1))fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
  else if(is("pwd")){if(!args(1,1))return;char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}
  else if(is("cd")){if(!args(1,2))return;int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;}
@@ -253,6 +280,6 @@ void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*
  else if(is("format")){if(ac!=2||!eq(av[1],"YES")){error("format YES erases all files");return;}if(h.storeSize()!=2*BankBytes){error("unsupported storage size");return;}for(int i=0;i<2*BankBytes;i+=BlockBytes)if(!h.eraseBlock(i)){bank=-1;initFS();writeLocked=true;error("format failed; reboot required");return;}bank=-1;generation=0;writeLocked=false;initFS();if(commit())out("Formatted\r\n");else{writeLocked=true;error("format failed; reboot required");}}
  else if(is("reboot")){if(args(1,1)){out("Rebooting...\r\n");h.reboot();}}
  else if(is("clear")){if(args(1,1))out("\x1b[2J\x1b[H");}
- else error("command not found");
+ else {error("command not found");if(!script.active)out("help または menu で操作を確認できます。\r\n");}
 }
 }

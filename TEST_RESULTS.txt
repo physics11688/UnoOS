@@ -1,4 +1,4 @@
-UnoOS v0.1.7 host tests (x86-64 GCC; NOT Arduino hardware)
+UnoOS v0.1.8 host tests (x86-64 GCC; NOT Arduino hardware)
 g++ (Debian 14.2.0-19) 14.2.0
 
 Optimized compact build (-O2 -Wall -Wextra -Werror):
@@ -8,10 +8,12 @@ PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recover
 PASS: 4098 interrupted cp/mv erase/program boundaries
 PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
 PASS: editor go-to-line, document boundaries, sticky Japanese visual column
+PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\nPASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
+PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4288 bytes
+Host sizeof(Kernel): 4312 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 
@@ -22,10 +24,12 @@ PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recover
 PASS: 4098 interrupted cp/mv erase/program boundaries
 PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
 PASS: editor go-to-line, document boundaries, sticky Japanese visual column
+PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\nPASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
+PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 4288 bytes
+Host sizeof(Kernel): 4312 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 
@@ -36,13 +40,15 @@ PASS: shell UTF-8 cursor editing, history eviction, completion, overflow recover
 PASS: 4098 interrupted cp/mv erase/program boundaries
 PASS: cp/mv persistence, safe destination checks, rollback, grep/wc/head/tail and redirection
 PASS: editor go-to-line, document boundaries, sticky Japanese visual column
+PASS: Japanese beginner menu, file browser/new file, function-key editor, LED experiment and lesson save/run/cancel\nPASS: default Serial Monitor line-only workflow (CRLF, numeric text, edit/delete/undo, save failure retry, script edit/run/0-stop); no ANSI escapes
+PASS: cooperative scripts, repeat/end, timed wait across clock wrap, Ctrl+C, command allowlist and error handling
 PASS: full-size Japanese clipboard, oversized undo safety, streaming syntax highlighting
 PASS: flash transactions, 400 randomized operations, allocation failure atomicity, EEPROM protection, delta undo/redo
 PASS: micro selection, clipboard, undo/redo, search, autoindent, command mode, duplication, capacity, legacy snapshot
-Host sizeof(Kernel): 5824 bytes
+Host sizeof(Kernel): 5848 bytes
 PASS: nano editing, save/discard, cut/paste, limits, scrolling, virtual-path protection, EEPROM restore
 PASS: filesystem, virtual devices, scheduler, EEPROM snapshot, malformed input, bounds and clock wraparound
 
-Simulator smoke: PASS: cp, mv, cat, wc, reboot and persistent snapshot within process.
-Host -Os function stack estimates: commit 1232 B; mount 912 B; transfer 144 B.
-Arduino CLI/board build, physical Flash power loss and actual board RAM use: NOT TESTED.
+Simulator smoke: PASS: threaded simulator simple menu, sample save/run and shell read-back (no ANSI).
+Host -Os function stack estimates: commit 1232 B; mount 912 B; editLineAction 256 B; scriptTick 48 B.
+Arduino CLI/board build, Arduino IDE Serial Monitor actual device, physical Flash power loss, GPIO and board RAM use: NOT TESTED.
