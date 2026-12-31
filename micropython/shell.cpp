@@ -4,6 +4,7 @@
 #include "PythonRuntime.h"
 #include "RemoteLink.h"
 #include <new>
+#include <stdio.h>
 #include <string.h>
 
 namespace {
@@ -45,6 +46,10 @@ class MicroPythonVM {
 public:
   static constexpr int SOURCE=uno::FileBytes, MAXLINE=512;
   void reset(){used=0;up_reset();}
+  void reportMemory(){
+    char text[80];snprintf(text,sizeof(text),"Python heap: %lu B, free %lu B\r\n",(unsigned long)Board::amount(UP_MEMORY),(unsigned long)Board::amount(UP_FREE_MEMORY));
+    up_output(text,strlen(text));
+  }
   const char* error()const{return message;}
   int errorLine()const{return line;}
   const char* prompt()const{return used?"... ":">>> ";}

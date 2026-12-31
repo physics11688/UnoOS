@@ -123,7 +123,8 @@ public:
       if(!overflow&&(!strcmp(source,"exit()")||!strcmp(source,":quit")))return RuntimeState::Finished;
       if(!overflow&&!strcmp(source,":paste")){startPaste();return RuntimeState::Running;}
       if(!overflow&&!strcmp(source,":help")&&board){host->print("[BOARD ");host->print(board);host->print("]\r\n");}
-      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :key :remote :quit\r\n");
+      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :key :remote :mem :quit\r\n");
+      else if(!overflow&&!strcmp(source,":mem"))vm.reportMemory();
       else if(!overflow&&!strcmp(source,":remote")){char s[24]="OFF";if(remote)remote(s);host->print("[REMOTE ");host->print(s);host->print("]\r\n");}
       else if(overflow){char b[64];snprintf(b,sizeof(b),"入力が長すぎます (%d Bまで)。\r\n",int(VM::MAXLINE)-1);host->print(b);}
       else if(!utf8::valid(source,used,true))host->print("無効なUTF-8入力です。\r\n");

@@ -78,6 +78,7 @@ int main(){
   Client c=dial();check(c.take().empty()&&c.empty==1,"accepted");
   check(has(type(c,"echo hello\r"),"hello"),"shell");check(has(Serial.tx,"hello"),"USB sees it too");
   usb("echo both\r");run(10);check(has(c.take(),"both"),"typed on USB");
+  usb("echo note > /tmp/note\r");run(30);c.take();check(fakeLink.open&&fakeLink.listening,"unrelated save keeps the connection");check(has(type(c,"cat /tmp/note\r"),"note"),"read after save");
   type(c,"python\r");check(has(type(c,"print(6*7,1.5,'\xe3\x81\x82')\r"),"42 1.500000 \xe3\x81\x82\r\n"),"numbers");
   {std::string r=type(c,"print(7*8)\r");check(has(r,"56\r\n"),"python");}
   {std::string text;for(int i=0;i<40;i++)text+="print("+std::to_string(i)+")\n";
@@ -116,7 +117,13 @@ int main(){
   {std::string ap="import network\nw=network.WLAN(network.AP_IF)\nw.active(True)\nw.start_ap('board','password')\n";
    type(c,":paste\n");type(c,ap);fakeLink.rx+=c.seal(":end 0123abcd\n");run(100);check(!fakeLink.listening,"steps aside for an access point");fakeLink.tx.clear();
    run(3000);check(!fakeLink.listening,"stays aside while Python is open");usb(":quit\r");run(3000);check(fakeLink.listening,"returns");}
-  // Removing the key closes the door for the next caller.
-  usb("rm /home/remote.txt\r");fakeLink.tx.clear();fakeLink.waiting=true;run(1500);check(fakeLink.tx.empty()&&!fakeLink.open,"no key, no greeting");
+  // The answer to a new key still arrives, then the old session ends.
+  c=dial();c.take();type(c,"python\r");type(c,":paste\n");type(c,digits(salt)+"\n"+digits(std::string(32,'n'))+"\n");
+  check(has(type(c,":key 0123abcd\n"),"[RESULT 0123abcd SAVED]")&&!fakeLink.open,"answer before the old key ends");
+  usb(":quit\r");secret=std::string(32,'n');run(1500);
+  // Removing the key revokes an already authenticated session and stops the listener.
+  c=dial();c.take();check(fakeLink.open,"connected before revoke");
+  usb("rm /home/remote.txt\r");run(30);check(!fakeLink.open&&!fakeLink.listening,"key removed revokes current session");
+  fakeLink.tx.clear();fakeLink.waiting=true;run(1500);check(fakeLink.tx.empty()&&!fakeLink.open,"no key, no greeting");
   std::cout<<tests<<" wireless link checks passed\n";
 }

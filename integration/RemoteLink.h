@@ -97,6 +97,8 @@ public:
   bool connected()const{return state==Open;}
   bool start(){if(state==Off&&net.listen(Port))state=Waiting;return state!=Off;}
   void stop(){if(state==Off)return;drop();net.unlisten();state=Off;}
+  // The same, but first send what the other side is still waiting for.
+  void finish(){if(state==Open&&(used||answer))sendMessage();stop();}
   // Call often. While a program runs the radio is asked less, as each question
   // takes some milliseconds. load(Key&) is asked for the key at each connection.
   template<class Load> void poll(uint32_t now,bool running,Load load){

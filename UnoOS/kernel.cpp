@@ -27,7 +27,7 @@ int Kernel::create(int p,const char*s,bool d){if(!validName(s)||child(p,s)>=0)re
 char Kernel::fileByte(int i,size_t j) const {const auto& n=nodes[i];if(j>=n.length)return 0;if(n.offset==0xffff)return "uno\n"[j];if(n.offset==0xfffe)return "Welcome to UnoOS\n"[j];return char(h.loadByte(n.offset+j));}
 bool Kernel::setFile(int i,const char* data,bool append){return commit(i,data,append);}
 #endif
-void Kernel::initFS(){memset(nodes,0,sizeof(nodes));nodes[0].used=nodes[0].dir=1;int etc=create(0,"etc",true);create(0,"bin",true);create(0,"dev",true);create(0,"proc",true);create(0,"tmp",true);create(0,"home",true);int f=create(etc,"hostname",false);defaultText(f,0xffff,4);f=create(etc,"motd",false);defaultText(f,0xfffe,17);cwd=0;}
+void Kernel::initFS(){++settingsEpoch;memset(nodes,0,sizeof(nodes));nodes[0].used=nodes[0].dir=1;int etc=create(0,"etc",true);create(0,"bin",true);create(0,"dev",true);create(0,"proc",true);create(0,"tmp",true);create(0,"home",true);int f=create(etc,"hostname",false);defaultText(f,0xffff,4);f=create(etc,"motd",false);defaultText(f,0xfffe,17);cwd=0;}
 void Kernel::path(int i,char*b,size_t cap) const {uint8_t stack[Nodes];int n=0;while(i&&n<Nodes){stack[n++]=i;i=nodes[i].parent;}size_t pos=0;b[pos++]='/';while(n){const char*s=nodes[stack[--n]].name;size_t k=strlen(s);if(pos+k+(n?1:0)>=cap){snprintf(b,cap,"(path too long)");return;}memcpy(b+pos,s,k);pos+=k;if(n)b[pos++]='/';}b[pos]=0;}
 bool Kernel::deviceWrite(const char* p,const char*s){long v;char b[24];size_t n=strlen(s);while(n&&isspace((unsigned char)s[n-1]))--n;if(n>=sizeof(b)){error("value too long");return false;}memcpy(b,s,n);b[n]=0;int pin=pinName(p,"gpio",MaxPin);if(pin>=0&&pinOk(pin)){if(!number(b,0,1,v)){error("GPIO expects 0 or 1");return false;}h.mode(pin,1);h.digital(pin,v);return true;}pin=pinName(p,"pwm",MaxPin);if(pin>=0&&pwmPin(pin)){if(!number(b,0,255,v)){error("PWM expects 0..255");return false;}h.mode(pin,1);h.pwm(pin,v);return true;}error("unknown or read-only device");return false;}
 bool Kernel::writeFile(const char*s,const char*data,bool append){
@@ -162,7 +162,7 @@ bool Kernel::mount(int base,bool apply){
  if(pos!=end||~c!=stored||h.storeSize()!=cap||m[0].used!=1||m[0].dir!=1||m[0].parent!=0)return false;
  for(int i=1;i<Nodes;i++){auto& n=m[i];if(!n.used)continue;if(!validName(n.name)||n.parent>=Nodes||!m[n.parent].used||!m[n.parent].dir)return false;for(int j=1;j<i;j++)if(m[j].used&&m[j].parent==n.parent&&eq(m[j].name,n.name))return false;int p=i,k=0;while(p&&k++<Nodes){if(p>=Nodes||!m[p].used||m[p].parent>=Nodes)return false;p=m[p].parent;}if(p)return false;}
  const char* roots[]={"dev","proc","bin"};for(auto s:roots){bool found=false;for(int i=1;i<Nodes;i++)if(m[i].used&&m[i].parent==0&&eq(m[i].name,s)&&m[i].dir){found=true;for(int j=1;j<Nodes;j++)if(m[j].used&&m[j].parent==i)return false;}if(!found)return false;}
- if(apply){memcpy(nodes,m,sizeof(nodes));bank=modern?base/BankBytes:0;generation=seq;writeLocked=!modern&&total>BankBytes;if(cwd>=Nodes||!nodes[cwd].used||!nodes[cwd].dir)cwd=0;}
+ if(apply){++settingsEpoch;memcpy(nodes,m,sizeof(nodes));bank=modern?base/BankBytes:0;generation=seq;writeLocked=!modern&&total>BankBytes;if(cwd>=Nodes||!nodes[cwd].used||!nodes[cwd].dir)cwd=0;}
  return true;
 }
 bool Kernel::load(){

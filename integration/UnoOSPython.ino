@@ -40,7 +40,9 @@ class PythonIO final : public BoardIO {
   LinkRadio net{radioPort};
 #endif
   uno::RemoteLink link{net};
-  uint32_t due=0,begun=0;
+  uint32_t due=0,begun=0,policyEpoch=0;
+  uint8_t policyFingerprint[32]{};bool policyKnown=false,policyAllowed=false;
+  bool refreshPolicy();
   bool tried=false,aside=false,joinedByProgram=false;
   void stepAside(){link.stop();aside=true;}
   void linkTick(bool running);
@@ -106,14 +108,31 @@ static bool linkKey(uno::RemoteLink::Key& key) {
   bool ok=kernel.settings(python.KeyFile,text,sizeof(text),n)==uno::FileResult::Ok&&uno::RemoteLink::parse(text,key);
   memset(text,0,sizeof(text));return ok;
 }
-static bool linkWanted() {uno::RemoteLink::Key key;bool ok=linkKey(key);memset(&key,0,sizeof(key));return ok;}
+// Read settings only when the filesystem revision changes. An unrelated
+// save keeps an authenticated connection alive; removing/replacing the key
+// revokes it before accepting any more remote input. No per-statement Flash read.
+bool PythonIO::refreshPolicy() {
+  const uint32_t rev=kernel.settingsRevision();
+  if(policyKnown&&rev==policyEpoch)return policyAllowed;
+  policyKnown=true;policyEpoch=rev;
+  uno::RemoteLink::Key key{};uint8_t fingerprint[32]{};
+  const bool allowed=linkKey(key);
+  if(allowed)uno::Cipher::derive(fingerprint,key.key,key.salt);
+  if(policyAllowed&&(!allowed||memcmp(fingerprint,policyFingerprint,sizeof fingerprint))){
+    link.finish();tried=false;due=millis();
+  }
+  policyAllowed=allowed;memcpy(policyFingerprint,fingerprint,sizeof fingerprint);
+  memset(&key,0,sizeof key);memset(fingerprint,0,sizeof fingerprint);
+  return allowed;
+}
 // The radio stays off until a key is registered.
 void PythonIO::linkTick(bool running) {
+  if(!refreshPolicy())return;
   const uint32_t now=millis();
   if(link.listening()){link.poll(now,running,linkKey);return;}
   if((int32_t)(now-due)<0)return;
   due=now+1000;
-  if(aside||radioBusy()||!linkWanted())return;
+  if(aside||radioBusy())return;
   if(wifiConnected()){link.start();return;}
   if(tried&&now-begun<20000)return;
   char name[33],password[64];
@@ -127,7 +146,7 @@ void PythonIO::idle(uno::Kernel& k) {
   k.endInputBatch();
 }
 void PythonIO::remote(char (&out)[24]) {
-  if(!linkWanted()){strcpy(out,"OFF");return;}
+  if(!refreshPolicy()){strcpy(out,"OFF");return;}
   if(!link.listening()){strcpy(out,"WAIT");return;}
   uint8_t ip[4];net.address(ip);snprintf(out,sizeof(out),"%u.%u.%u.%u",ip[0],ip[1],ip[2],ip[3]);
 }

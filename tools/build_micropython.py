@@ -121,7 +121,8 @@ def main():
         build.mkdir(parents=True, exist_ok=True)
         manifest = build / "unoos_manifest.py"
         manifest.write_text(f"include({str(usual)!r})\nfreeze({str(ROOT / 'micropython/modules')!r})\n")
-        options = [f"BOARD={board}", f"BUILD={build}", f"USER_C_MODULES={ROOT / 'micropython/micropython.cmake'}", f"FROZEN_MANIFEST={manifest}"]
+        special = ROOT / "micropython" / name  # a board folder of our own
+        options = [f"BOARD_DIR={special}" if special.is_dir() else f"BOARD={board}", f"BUILD={build}", f"USER_C_MODULES={ROOT / 'micropython/micropython.cmake'}", f"FROZEN_MANIFEST={manifest}"]
         make(source, f"ports/{port}", *options[:2], "submodules")
         make(source, f"ports/{port}", *options)
         target = out / f"unoos-{name}{Path(file).suffix}"

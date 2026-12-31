@@ -13,6 +13,7 @@ class Link:
         self.radio = board.radio()
         self.wlan = None  # started only when it is wanted: it takes memory
         self.listening = False
+        self.key = None
         self.checked = time.ticks_ms()
         self.joined = time.ticks_add(self.checked, -60000)
 
@@ -26,7 +27,8 @@ class Link:
     def wanted(self):
         """rm /home/remote.txt turns the link off."""
         lines = self.lines("remote.txt")
-        return len(lines) > 1 and len(lines[0]) == 32 and len(lines[1]) == 64
+        if len(lines) > 1 and len(lines[0]) == 32 and len(lines[1]) == 64:
+            return lines[:2]
 
     def state(self):
         if not self.radio:
@@ -44,7 +46,10 @@ class Link:
         wanted = self.wanted()
         if wanted and not self.wlan:
             self.wlan = self.board.wlan()
-        online = wanted and self.wlan.isconnected()
+        if self.listening and wanted != self.key:
+            self.listen(False)  # another key ends the connections made with the old one
+        self.key = wanted
+        online = bool(wanted) and self.wlan.isconnected()
         if self.listening != online:
             self.listen(online)
         if wanted and not online and time.ticks_diff(now, self.joined) > 20000:

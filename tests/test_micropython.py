@@ -150,6 +150,7 @@ def python(program):
     b.type("python\r", ">>> ")
     b.type(":help\r", "UnoOS Python 1 |")
     b.expect(">>> ")
+    check("Python heap" in b.type(":mem\r", ">>> "), ":mem")
     b.type("1+2\r", "\n3\r\n>>> ")
     b.type("for i in range(3):\r", "... ")
     b.type("  print(i*11)\r", "... ")
