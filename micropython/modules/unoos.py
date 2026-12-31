@@ -1,4 +1,4 @@
-import sys
+import gc
 import time
 import _unoos
 import unoos_board
@@ -11,6 +11,9 @@ def run(board=None):
     board.link = link
     _unoos.boot(board)
     while True:
-        _unoos.step()
-        link.tick()
-        time.sleep_ms(2)
+        try:
+            _unoos.step()
+            link.tick()
+            time.sleep_ms(2)
+        except (MemoryError, KeyboardInterrupt):
+            gc.collect()  # the system goes on, whatever a program left behind

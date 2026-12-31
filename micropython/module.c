@@ -166,6 +166,10 @@ bool up_write(const char *path, const char *from, size_t n, bool append) {
     return call(MP_QSTR_write, 3, args) == mp_const_true;
 }
 
+// Memory for tidying up after a program that used all of it.
+#define RESERVE MP_STATE_VM(unoos_reserve)
+#define RESERVED 2048
+
 // Stop what the last program may have left running.
 #if MICROPY_PY_MACHINE_PWM && !defined(__unix__)
 void machine_pwm_deinit_all(void);
@@ -177,10 +181,14 @@ void up_reset(void) {
     #if MICROPY_PY_MACHINE_PWM && !defined(__unix__)
     machine_pwm_deinit_all();
     #endif
+    m_del(byte, RESERVE, RESERVE ? RESERVED : 0);
+    RESERVE = NULL;
     mp_obj_dict_t *names = &MP_STATE_VM(dict_main);
+    mp_map_deinit(&names->map); // first, as there may be no memory for a new table
     mp_obj_dict_init(names, 1);
     mp_obj_dict_store(MP_OBJ_FROM_PTR(names), MP_OBJ_NEW_QSTR(MP_QSTR___name__), MP_OBJ_NEW_QSTR(MP_QSTR___main__));
     gc_collect();
+    RESERVE = m_new_maybe(byte, RESERVED);
     call(MP_QSTR_begin, 0, NULL);
 }
 bool up_more(const char *s) {
@@ -233,7 +241,7 @@ bool up_execute(const char *source, size_t n, bool interactive, char *error, siz
     mp_obj_dict_t *globals = mp_globals_get(), *locals = mp_locals_get();
     mp_globals_set(&MP_STATE_VM(dict_main));
     mp_locals_set(&MP_STATE_VM(dict_main));
-    bool ok = false;
+    bool ok = false, full = false;
     nlr_buf_t nlr;
     if (nlr_push(&nlr) == 0) {
         mp_lexer_t *lex = mp_lexer_new_from_str_len(MP_QSTR__lt_stdin_gt_, source, n, 0);
@@ -259,18 +267,33 @@ bool up_execute(const char *source, size_t n, bool interactive, char *error, siz
         // sys.exit() is a normal end.
         ok = mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(e)), MP_OBJ_FROM_PTR(&mp_type_SystemExit));
         if (!ok) {
+            full = mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(mp_obj_get_type(e)), MP_OBJ_FROM_PTR(&mp_type_MemoryError));
             describe(e, error, capacity, line);
         }
     }
     running = false;
     mp_globals_set(globals);
     mp_locals_set(locals);
+    if (full) {
+        // Without room for the next line the board would seem to be broken.
+        gc_collect();
+        gc_info_t info;
+        gc_info(&info);
+        if (info.max_free * MICROPY_BYTES_PER_GC_BLOCK < 4096) {
+            m_del(byte, RESERVE, RESERVE ? RESERVED : 0);
+            RESERVE = NULL;
+            up_reset();
+            size_t used = strlen(error);
+            snprintf(error + used, capacity - used, "; variables cleared");
+        }
+    }
     return ok;
 }
 
 static mp_obj_t boot(mp_obj_t board) {
     BOARD = board;
     SERVER = CLIENT = MP_OBJ_NULL;
+    RESERVE = NULL;
     listen_for_stop(false);
     shell_boot();
     return mp_const_none;
@@ -437,3 +460,4 @@ const mp_obj_module_t unoos_module = { .base = { &mp_type_module }, .globals = (
 MP_REGISTER_MODULE(MP_QSTR__unoos, unoos_module);
 MP_REGISTER_ROOT_POINTER(mp_obj_t unoos_board);
 MP_REGISTER_ROOT_POINTER(mp_obj_t unoos_sockets[2]);
+MP_REGISTER_ROOT_POINTER(byte *unoos_reserve);

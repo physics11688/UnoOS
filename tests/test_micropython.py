@@ -169,6 +169,12 @@ def python(program):
     status, out = paste(b, "a = []\nwhile True:\n    a.append(bytearray(1000))")
     check(status == "ERROR" and "MemoryError" in out, out)
     check(paste(b, "a = 0\nprint('ok after')")[0] == "OK", "goes on after MemoryError")
+    # Down to the last byte, and with a function that still holds some.
+    for size in (200, 60, 16, 1):
+        status, out = paste(b, f"import math\na = []\ndef f():\n    while True:\n        a.append(bytes({size}) + b'x')\nf()", wait=20)
+        check(status == "ERROR" and "MemoryError" in out, out)
+        status, out = paste(b, "import json\nx = [i for i in range(500)]\nprint(len(json.dumps(x)))")
+        check(status == "OK" and "2390" in out, (size, out))
     # Modules are read again after they changed.
     check(paste(b, "V = 1", ":save")[0] == "SAVED", "save")
     b.type(":quit\r")

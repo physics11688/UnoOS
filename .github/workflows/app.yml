@@ -57,7 +57,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [esp32, esp32-s3]
+        board: [esp32, esp32-s3, esp32-s3-emulator]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,11 +70,13 @@ jobs:
           . "$IDF_PATH/export.sh"
           python tools/build_micropython.py --micropython deps/micropython ${{ matrix.board }}
       - name: Start it in the emulator
+        if: matrix.board != 'esp32-s3'
         shell: bash
         run: |
           . "$IDF_PATH/export.sh" > /dev/null
-          python tests/mpy_qemu.py ${{ matrix.board }} build/boards/unoos-${{ matrix.board }}.bin
+          python tests/mpy_qemu.py ${{ matrix.board == 'esp32' && 'esp32' || 'esp32-s3' }} build/boards/unoos-${{ matrix.board }}.bin
       - uses: actions/upload-artifact@v4
+        if: matrix.board != 'esp32-s3-emulator'
         with:
           name: boards-${{ matrix.board }}
           path: build/boards

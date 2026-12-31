@@ -22,12 +22,15 @@ BOARDS = {  # name: port, MicroPython's board, file
     "pico-w": ("rp2", "RPI_PICO_W", "firmware.uf2"),
     "esp32": ("esp32", "ESP32_GENERIC", "firmware.bin"),
     "esp32-s3": ("esp32", "ESP32_GENERIC_S3", "firmware.bin"),
+    "esp32-s3-emulator": ("esp32", "ESP32_GENERIC_S3", "firmware.bin"),  # for tests/mpy_qemu.py
 }
 
 
 def make(micropython, port, *arguments):
     # Settings of the caller's shell must not leak into the build.
-    clean = {k: v for k, v in os.environ.items() if k not in ("BOARD", "BUILD", "USER_C_MODULES", "FROZEN_MANIFEST")}
+    clean = {k: v for k, v in os.environ.items() if k not in ("BOARD", "BUILD", "USER_C_MODULES", "FROZEN_MANIFEST", "UNOOS_EMULATOR")}
+    if any("emulator" in str(a) for a in arguments):
+        clean["UNOOS_EMULATOR"] = "1"
     subprocess.run(["make", "-C", str(micropython / port), f"-j{os.cpu_count()}", *map(str, arguments)], check=True, env=clean)
 
 

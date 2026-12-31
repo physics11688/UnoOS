@@ -3,7 +3,8 @@
 
     python3 tests/mpy_qemu.py esp32|esp32-s3 build/boards/unoos-esp32.bin
 
-There is no radio in the emulator, so the wireless parts stay untested here.
+The emulator has no radio and no USB: the wireless parts stay untested here, and the
+ESP32-S3 needs a build without USB ("esp32-s3-emulator" in build_micropython.py).
 """
 import os
 import pty
@@ -57,7 +58,7 @@ def main(name, image):
     b.type(":paste\r", "... ")
     for line in ("import _thread, time", "def f():", "    while True: time.sleep_ms(5)", "_thread.start_new_thread(f, ())", "while True: pass"):
         b.type(line + "\r", "... ")
-    b.type(":end 0123abcd\r", "\n")
+    os.write(b.fd, b":end 0123abcd\r")
     time.sleep(1)
     b.type("\x03", "KeyboardInterrupt", 10)
     b.expect(">>> ", 10)
