@@ -13,9 +13,16 @@ FakeSerial Serial,Serial1;FakeWifi WiFi;FakeWire Wire;FakeSPI SPI;
 extern "C" void* _sbrk(int){return nullptr;}
 static int port=-1;
 static void transfer(unsigned long wait){
+  // Time also passes while a program computes.
+  static const auto start=std::chrono::steady_clock::now();
+  unsigned long now=(unsigned long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count();
+  if(now>fakeMillis())fakeMillis()=now;
   if(wait)std::this_thread::sleep_for(std::chrono::milliseconds(wait));
   char b[256];ssize_t n;while((n=read(port,b,sizeof(b)))>0)Serial.rx.append(b,size_t(n));
-  size_t at=0;while(at<Serial.tx.size()){n=write(port,Serial.tx.data()+at,Serial.tx.size()-at);if(n>0)at+=size_t(n);else std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+  // Like the board's own USB, do not wait for a port that nobody reads.
+  static bool unread=false;int tries=unread?1:300;
+  size_t at=0;while(at<Serial.tx.size()&&tries){n=write(port,Serial.tx.data()+at,Serial.tx.size()-at);if(n>0){at+=size_t(n);tries=300;}else if(--tries)std::this_thread::sleep_for(std::chrono::milliseconds(1));}
+  unread=at<Serial.tx.size();
   Serial.tx.clear();
 }
 int main(){

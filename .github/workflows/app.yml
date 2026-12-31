@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 env:
-  UNOPYTHON: 9ba249c21f390b21a148d9678f98e06d5737effc
-  KAKISUTE: 428ea9b6643ec2213660a94d5547fb9410682161
+  UNOPYTHON: 321d8dec76cb29221f5f8b97b6035e1c7618969d
+  KAKISUTE: a3fb9da1ed5aba88607c37d6fba2819260a42604
 jobs:
   firmware:
     runs-on: ubuntu-latest
@@ -63,6 +63,9 @@ jobs:
         run: |
           codesign --verify --strict build/app/macos/UnoOS.app
           lipo -info build/app/macos/UnoOS.app/Contents/MacOS/UnoOS
+          codesign --verify --strict build/app/macos/unossh
+          lipo -info build/app/macos/unossh
+          printf "" | build/app/macos/unossh nonsense 2>&1 | grep unossh
       - uses: actions/upload-artifact@v4
         with:
           name: UnoOS-app

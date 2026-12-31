@@ -105,6 +105,9 @@ class Kernel : private RuntimeHost {
 public:
   explicit Kernel(HAL& hal,LanguageRuntime* app=nullptr):h(hal),runtime(app){}
   void boot(); void tick(); void input(char); void run(const char*);
+  // Text files for the firmware's own settings, at any time.
+  FileResult settings(const char* path,char* dst,size_t capacity,size_t& length){return loadText(path,dst,capacity,length);}
+  bool busy() const {return runtimeActive;}
   void beginInputBatch(){batching=true;} void endInputBatch();
 };
 }

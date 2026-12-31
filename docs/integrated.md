@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 9ba249c21f390b21a148d9678f98e06d5737effc
+git -C ../UnoPython checkout 321d8dec76cb29221f5f8b97b6035e1c7618969d
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -47,12 +47,30 @@ git -C ../UnoPython checkout 9ba249c21f390b21a148d9678f98e06d5737effc
 - ADCは14 bitで測り、`adc` コマンドでは従来どおり0〜1023、Pythonの `read_u16()` では0〜65535で表示します。
 - 関数・ブロック・かっこの入れ子でメモリが足りなくなると、`not enough memory for this nesting` で停止しシェルに戻ります。
 
+## 無線での操作（`unossh`）
+
+`/home/remote.txt` に鍵があると、ボードは登録済みのWi-Fiに自分でつながり、TCPの2222番で待ちます。鍵がなければ無線には触りません。登録はアプリの「書き込み・Wi-Fi」で行います。対話モードの `:remote` で状態がわかります。
+
+| `:remote` の表示 | 意味 |
+|---|---|
+| `[REMOTE 192.168.1.50]` | 待ち受け中。このアドレスにつなぐ |
+| `[REMOTE WAIT]` | Wi-Fiにつながるのを待っている |
+| `[REMOTE OFF]` | 鍵が登録されていない |
+| `[REMOTE NONE]` | 無線に対応しない版（公式無線ライブラリ版、BLEだけの版） |
+
+- **中身**: USBのシリアル画面と同じ文字のやりとりです。USBの画面にも同じものが出ます。つなげるのは同時に1台です。
+- **暗号**: ChaCha20-Poly1305（RFC 8439）。鍵はパソコンが合言葉からPBKDF2-SHA256（60万回）で作り、USBで渡します。ボードもパソコンも合言葉は保存しません。接続ごとに両方が出す乱数で新しい鍵にするため、録音した通信を送り直しても使えません。
+- **弱いところ**: 鍵の取り決めを省いて軽くしているので、あとで鍵が知られると、録音されていた過去の通信も読まれます。鍵はボードとパソコンに暗号化せずに保存します。インターネットには公開せず、家や教室のWi-Fiの中で使ってください。
+- **プログラムとの関係**: 登録済みのWi-Fiを使うプログラムは、接続を共用します。アクセスポイント、Bluetooth、`disconnect()`、ほかのWi-Fiを使うプログラムでは、無線の操作が切れます。Pythonを終えると、自分でつなぎ直します。
+- **速さ**: 実行中は、つないでいれば0.06秒ごと、待ち受けだけなら0.5秒ごとに無線を確認します。そのたびに数ミリ秒止まることがあります。止めたくないときは `rm /home/remote.txt` で無効にします。
+
 ## 構成
 
 ```text
 UnoOS                (メニュー、シェル、micro、FlashFS、入力の排他管理)
   BoardHAL           (独立版と統合版で共用)
   LanguageRuntime    (begin / input / tick / end)
+    RemoteLink       (integration/ の無線の画面と暗号)
     UnoPythonRuntime (integration/ のアダプター)
       UnoVM          (UnoPythonリポジトリ)
       BoardIO        (UnoPythonリポジトリの UnoBoardIO.h)
@@ -78,6 +96,7 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 ```sh
 make test-unopython UNOPYTHON_DIR=../UnoPython/UnoPython      # カーネル＋実VM
 make test-integrated UNOPYTHON_DIR=../UnoPython/UnoPython     # 統合スケッチ全体＋模擬ボード
+make test-remote UNOPYTHON_DIR=../UnoPython/UnoPython         # 無線の操作と暗号
 make sanitize-unopython sanitize-integrated UNOPYTHON_DIR=../UnoPython/UnoPython
 ```
 

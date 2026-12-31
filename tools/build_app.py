@@ -29,6 +29,9 @@ FIRST_STEPS = """UnoOS
 4. 「実行」を押すとプログラムが動きます。「サンプル」もあります。
 
 終わるときはブラウザのタブを閉じます。
+
+無線で使う（USBで一度、合言葉を登録したあと）: ボードと同じWi-Fiで「実行」を押すか、
+ターミナルでこのフォルダを開いて {command} を実行します。
 {note}
 くわしい説明: https://github.com/physics11688/UnoOS
 """
@@ -85,7 +88,7 @@ def go(kakisute, *args, **env):
 def editor_licenses(kakisute):
     root = Path(go(kakisute, "env", "GOROOT").decode().strip())
     parts = license_texts(root, [("Go", ".")])
-    decoder, text = json.JSONDecoder(), go(kakisute, "list", "-deps", "-tags", "unoos", "-json=Module", ".").decode()
+    decoder, text = json.JSONDecoder(), go(kakisute, "list", "-deps", "-tags", "unoos", "-json=Module", ".", "./cmd/unossh").decode()
     modules = {}
     while text.strip():
         item, end = decoder.raw_decode(text.lstrip())
@@ -113,7 +116,18 @@ def universal(parts):
     return header.ljust(offset, b"\0") + body
 
 
-def package(name, programs, licenses, out):
+def join(programs, target):
+    """One program file from those for each processor."""
+    if len(programs) == 1:
+        shutil.copyfile(programs[0], target)
+    elif sys.platform == "darwin":
+        subprocess.run(["lipo", "-create", "-output", str(target), *map(str, programs)], check=True)
+    else:
+        target.write_bytes(universal([path.read_bytes() for path in programs]))
+    target.chmod(0o755)
+
+
+def package(name, programs, remotes, licenses, out):
     folder = out / name
     shutil.rmtree(folder, ignore_errors=True)  # made by an earlier run of this function
     folder.mkdir(parents=True)
@@ -122,15 +136,11 @@ def package(name, programs, licenses, out):
         app = folder / "UnoOS.app/Contents"
         program = app / "MacOS/UnoOS"
         program.parent.mkdir(parents=True)
-        if sys.platform == "darwin":
-            subprocess.run(["lipo", "-create", "-output", str(program), *map(str, programs)], check=True)
-        else:
-            program.write_bytes(universal([path.read_bytes() for path in programs]))
+        join(programs, program)
         (app / "Info.plist").write_bytes(plistlib.dumps({
             "CFBundleIdentifier": "com.github.physics11688.unoos", "CFBundleName": "UnoOS", "CFBundleExecutable": "UnoOS",
             "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "0.3", "CFBundleVersion": "1",
             "LSMinimumSystemVersion": "11.0", "LSUIElement": True}))
-        program.chmod(0o755)
         if sys.platform == "darwin":
             subprocess.run(["codesign", "--force", "--sign", "-", str(app.parent)], check=True)
             subprocess.run(["codesign", "--verify", "--strict", "--all-architectures", str(app.parent)], check=True)
@@ -138,10 +148,13 @@ def package(name, programs, licenses, out):
             print("Note: made without codesign; build on a Mac for a download that opens there.")
     else:
         program = folder / ("UnoOS.exe" if system == "windows" else "UnoOS")
-        shutil.copyfile(programs[0], program)
-        program.chmod(0o755)
+        join(programs, program)
+    remote = folder / ("unossh.exe" if system == "windows" else "unossh")
+    join(remotes, remote)
+    if system == "macos" and sys.platform == "darwin":
+        subprocess.run(["codesign", "--force", "--sign", "-", str(remote)], check=True)
     start, note = START[system]
-    (folder / "README.txt").write_text(FIRST_STEPS.format(start=start, note=note), encoding="utf-8-sig", newline="\r\n" if system == "windows" else "\n")
+    (folder / "README.txt").write_text(FIRST_STEPS.format(start=start, note=note, command=r".\unossh.exe" if system == "windows" else "./unossh"), encoding="utf-8-sig", newline="\r\n" if system == "windows" else "\n")
     (folder / "LICENSES.txt").write_text(licenses, encoding="utf-8")
     archive = out / f"UnoOS-{name}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
@@ -149,7 +162,7 @@ def package(name, programs, licenses, out):
             if path.is_file():
                 info = zipfile.ZipInfo.from_file(path, Path("UnoOS") / path.relative_to(folder))
                 info.create_system = 3  # keep the Unix permissions, also from Windows
-                info.external_attr = (0o100755 if path == program else 0o100644) << 16
+                info.external_attr = (0o100755 if path in (program, remote) else 0o100644) << 16
                 info.compress_type = zipfile.ZIP_DEFLATED
                 z.writestr(info, path.read_bytes())
     print(f"{archive} ({archive.stat().st_size / 1e6:.1f} MB)")
@@ -184,7 +197,7 @@ def main():
     (bundle / "licenses.txt").write_text(licenses, encoding="utf-8")
     with tempfile.TemporaryDirectory() as temporary:
         for name in args.targets or TARGETS:
-            programs = []
+            programs, remotes = [], []
             for target in TARGETS[name]:
                 system, processor = target.split("/")
                 program = Path(temporary) / target.replace("/", "-")
@@ -192,7 +205,11 @@ def main():
                 go(kakisute, "build", "-tags", "unoos", "-trimpath", "-buildvcs=false", f"-ldflags={flags}", "-o", str(program), ".",
                    CGO_ENABLED="0", GOOS=system, GOARCH=processor)
                 programs.append(program)
-            package(name, programs, licenses, out)
+                remote = program.with_name(program.name + "-unossh")
+                go(kakisute, "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w", "-o", str(remote), "./cmd/unossh",
+                   CGO_ENABLED="0", GOOS=system, GOARCH=processor)
+                remotes.append(remote)
+            package(name, programs, remotes, licenses, out)
 
 
 if __name__ == "__main__":

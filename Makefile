@@ -6,7 +6,7 @@ UNOPYTHON_DIR ?= ../UnoPython/UnoPython
 PY_CPP := $(wildcard $(UNOPYTHON_DIR)/*.cpp)
 PY_DEFS := -DUNOPYTHON_RADIO=2 -DUNOPYTHON_SMALL_MATH=1
 SAN := -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie
-.PHONY: test roomy sanitize bench sim test-unopython sanitize-unopython test-integrated sanitize-integrated integrated board clean
+.PHONY: test roomy sanitize bench sim test-unopython sanitize-unopython test-integrated sanitize-integrated test-remote integrated board clean
 
 test: test_uno test_runtime
 	./test_uno
@@ -31,11 +31,14 @@ SKETCH_SRC = $(SKETCH_COMMON) tests/test_integrated.cpp
 test-integrated:
 	$(CXX) -std=c++17 -O2 $(SKETCH_SRC) -o test_integrated
 	./test_integrated
+test-remote:
+	$(CXX) -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -DUNOOS_LINK_NET='"../tests/link_fake.h"' $(SKETCH_COMMON) tests/test_remote.cpp -o test_remote
+	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test_remote
 sanitize-integrated:
 	$(CXX) $(SAN) $(SKETCH_SRC) -o test_integrated_san
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test_integrated_san
-board_on_pty: tests/board_on_pty.cpp
-	$(CXX) -std=c++17 -O2 $(SKETCH_COMMON) tests/board_on_pty.cpp -o board_on_pty
+board_on_pty: tests/board_on_pty.cpp tests/link_socket.h $(CORE) $(HEADERS) $(PY_CPP) $(wildcard integration/* $(UNOPYTHON_DIR)/*.h)
+	$(CXX) -std=c++17 -O2 -DUNOOS_LINK_NET='"../tests/link_socket.h"' $(SKETCH_COMMON) tests/board_on_pty.cpp -o board_on_pty
 integrated:
 	python3 tools/build_integrated.py --unopython "$(UNOPYTHON_DIR)/.."
 test-unopython:
@@ -54,4 +57,4 @@ sim:
 board:
 	arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi UnoOS
 clean:
-	rm -f test_uno test_runtime test_roomy test_runtime_roomy test_san test_runtime_san test_unopython test_unopython_san test_integrated test_integrated_san bench uno_sim board_on_pty
+	rm -f test_uno test_runtime test_roomy test_runtime_roomy test_san test_runtime_san test_unopython test_unopython_san test_integrated test_integrated_san test_remote bench uno_sim board_on_pty

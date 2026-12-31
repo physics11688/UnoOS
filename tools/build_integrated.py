@@ -23,7 +23,7 @@ def assemble(unopython, sketch=SKETCH):
         raise SystemExit(f"UnoBoardIO.h not found in {source}; use an UnoPython version made for UnoOS")
     files = [path for folder in (ROOT / "UnoOS", source)
              for path in sorted(folder.iterdir()) if path.suffix in (".cpp", ".h")]
-    files += [ROOT / "integration/UnoPythonRuntime.h", ROOT / "integration/UnoOSPython.ino"]
+    files += [path for path in sorted((ROOT / "integration").iterdir()) if path.suffix in (".h", ".ino")]
     # Compare without case: Windows and macOS would silently overwrite.
     names = [path.name.lower() for path in files]
     clash = sorted({name for name in names if names.count(name) > 1})

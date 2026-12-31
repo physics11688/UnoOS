@@ -28,7 +28,6 @@ class UnoPythonRuntime final : public LanguageRuntime {
   // Transfer from a PC editor, compatible with UnoPython's own :paste. The
   // program collects in the workspace; its start of line is kept separately, as
   // the closing command must be readable even when the workspace is full.
-  static constexpr const char* WifiFile="/home/wifi.txt";
   bool paste=false, rejected=false;
   uint8_t headLen=0; char head[16]{};
   size_t lineLen=0;
@@ -66,7 +65,7 @@ class UnoPythonRuntime final : public LanguageRuntime {
     }
     head[headLen]=0;const char* token;
     bool run=closing(":end",token);
-    const char* file=run?nullptr:closing(":save",token)?"/home/main.py":closing(":wifi",token)?WifiFile:nullptr;
+    const char* file=run?nullptr:closing(":save",token)?"/home/main.py":closing(":wifi",token)?WifiFile:closing(":key",token)?KeyFile:nullptr;
     if(run||file){
       // The command itself was collected too, as far as it fitted.
       if(!rejected&&!overflow)used-=lineLen;
@@ -95,11 +94,12 @@ class UnoPythonRuntime final : public LanguageRuntime {
   }
 public:
   explicit UnoPythonRuntime(UnoVM& v):vm(v){}
+  static constexpr const char* WifiFile="/home/wifi.txt";
+  static constexpr const char* KeyFile="/home/remote.txt"; // see RemoteLink.h
+  void (*remote)(char (&)[24])=nullptr; // state of the wireless link, for :remote
   // Registered Wi-Fi: the first line is the name, the second the password.
-  bool wifi(char (&name)[33],char (&password)[64]){
-    char text[104];size_t n=0;
-    if(!host||host->readText(WifiFile,text,sizeof(text),n)!=FileResult::Ok)return false;
-    const char* p=text;size_t a=strcspn(p,"\r\n");if(!a||a>=sizeof(name))return false;
+  static bool wifi(const char* p,char (&name)[33],char (&password)[64]){
+    size_t a=strcspn(p,"\r\n");if(!a||a>=sizeof(name))return false;
     memcpy(name,p,a);name[a]=0;p+=a;if(*p=='\r')p++;if(*p=='\n')p++;
     size_t b=strcspn(p,"\r\n");if(b>=sizeof(password))return false;
     memcpy(password,p,b);password[b]=0;return true;
@@ -119,7 +119,8 @@ public:
       source[used]=0;host->print("\r\n");
       if(!overflow&&(!strcmp(source,"exit()")||!strcmp(source,":quit")))return RuntimeState::Finished;
       if(!overflow&&!strcmp(source,":paste")){startPaste();return RuntimeState::Running;}
-      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :quit\r\n");
+      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :key :remote :quit\r\n");
+      else if(!overflow&&!strcmp(source,":remote")){char s[24]="OFF";if(remote)remote(s);host->print("[REMOTE ");host->print(s);host->print("]\r\n");}
       else if(overflow)host->print("入力が長すぎます (191 Bまで)。\r\n");
       else if(!utf8::valid(source,used,true))host->print("無効なUTF-8入力です。\r\n");
       else if(used&&!vm.execute(source,true))report(false);

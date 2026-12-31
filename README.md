@@ -37,6 +37,7 @@ Arduino IDEやPythonのインストールは要りません。
 | 🎵 **部品をすぐ使える** | メロディー、カラーLEDテープ、温度・湿度、距離、Wi-Fiで合う時計 |
 | ⬆️ **ひとりで動く** | 「ボードに保存」すると、次から電源を入れるだけで動きます |
 | 📶 **Wi-Fiを登録** | 一度登録すれば `wifi.connect()` だけ。プログラムにパスワードを書きません |
+| 🔑 **無線でも使える** | 合言葉を登録すると、USBなしで「実行」「停止」「ボードに保存」。ターミナルからは `unossh` |
 | 🖥️ **ボードだけでも使える** | シリアル画面から、メニュー、エディタ、ファイル、Pythonが使えます |
 
 ## 🐍 最初のプログラム
@@ -62,6 +63,21 @@ matrix.show("HELLO")
 
 <p align="center"><img src="docs/images/draw.png" alt="12×8個のLEDをクリックしてハートの絵を描く画面" width="420"></p>
 
+## 🔑 USBなしで使う
+
+1. ボードをUSBでつなぎ、**⚡ 書き込み・Wi-Fi** でWi-Fiと合言葉（8文字以上）を登録します。
+2. ボードをUSBの充電器などにつなぎます。10〜20秒ほどでWi-Fiにつながります。
+3. 同じWi-Fiのパソコンで、いつもどおり **実行** を押します。
+
+ターミナルからは `unossh` でボードの画面を開けます。UnoOSと同じフォルダに入っています。
+
+| | コマンド |
+|---|---|
+| Windows | `.\unossh.exe 192.168.1.50` |
+| macOS / Linux | `./unossh 192.168.1.50` |
+
+数字はボードのアドレスで、登録したときに表示されます。一度つないだら省略できます。終わるときは `Ctrl+]` を押します。名前は似ていますが、ふつうの `ssh` コマンドではつながりません。
+
 ## 🧩 しくみ
 
 <p align="center"><img src="docs/images/inside.svg" alt="エディタがプログラムをUSBで送り、ボードの中のUnoPythonとUnoOSが動かす" width="960"></p>
@@ -74,7 +90,7 @@ matrix.show("HELLO")
 | ボードに保存できるファイル | 合計で約3.3 KB |
 
 - `input()` や f文字列（`f"..."`）など、使えない書き方もあります。使える命令は[UnoPythonのAPI](https://github.com/physics11688/UnoPython/blob/main/docs/api.md)にあります。
-- 登録したWi-Fiのパスワードは、ボードの中に暗号化せずに保存されます。ボードを人に渡す前に、シリアル画面で `rm /home/wifi.txt` を実行して消してください。
+- 登録したWi-Fiのパスワードは、ボードの中に暗号化せずに保存されます。無線の鍵も同じです。ボードを人に渡す前に、シリアル画面で `rm /home/wifi.txt` と `rm /home/remote.txt` を実行して消してください。
 
 ## 🆘 こまったとき
 
@@ -84,6 +100,7 @@ matrix.show("HELLO")
 | 使用中と出る | Arduino IDEのシリアルモニタを閉じる |
 | 書き込みが始まらない | 基板のリセットボタンを素早く2回押して、もう一度 |
 | 保存できないと出る | 「書き込み・Wi-Fi」→「うまく保存できないとき」で初期化する（保存したファイルは消えます） |
+| 無線でつながらない | ボードと同じWi-Fiか確かめる。Wi-Fiの設定によっては、機器どうしの通信が止められています（学校などに多い）。ボードのアドレスが変わったときは、USBでつないで登録し直す |
 | Wi-Fiにつながらない | 2.4GHzのWi-Fiか、名前とパスワードが正しいか確かめる |
 
 ## 📚 もっと知る
@@ -100,9 +117,9 @@ matrix.show("HELLO")
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 9ba249c21f390b21a148d9678f98e06d5737effc
+git -C ../UnoPython checkout 321d8dec76cb29221f5f8b97b6035e1c7618969d
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
-git -C ../KakisuteApp checkout 428ea9b6643ec2213660a94d5547fb9410682161
+git -C ../KakisuteApp checkout a3fb9da1ed5aba88607c37d6fba2819260a42604
 python3 tools/build_app.py
 ```
 

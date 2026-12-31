@@ -35,3 +35,4 @@
 /board_on_pty
 /test_integrated_san
 __pycache__/
+/test_remote
