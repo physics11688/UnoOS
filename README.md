@@ -1,372 +1,100 @@
-# UnoOS v0.2.1 — はじめてのArduino OS
+<p align="center"><img src="docs/images/hero.svg" alt="UnoOS：パソコンでPythonを書くと、USBでつないだArduinoが動く" width="960"></p>
 
-Arduino UNO R4 WiFi の RA4M1 で動く Unix 風 OS 試作。Arduino Core のスケッチとして動作し、内蔵 ESP32-S3 の純正ファームウェアやブートローダーを変更しません。別リポジトリの [UnoPython](https://github.com/physics11688/UnoPython) を組み込んだ[統合版](#unopythonとの統合版)もビルドできます。独立版にも日本語メニュー、sh、micro/nano、FlashFSが含まれます。
+**UnoOSは、Arduino UNO R4 WiFi を Python で動かすためのセットです。** エディタ、Python、ボード用のOSがひとつにまとまっています。
 
-## はじめて使う人へ
+> 🧪 **開発中です。** 動作はパソコン上の試験で確かめていますが、実際のボードではまだ確認していません。
 
-10代の初学者が、コマンドを知らなくてもArduinoで文章作成・ファイル保存・LED実験・プログラミングを体験できるよう、起動時は日本語の番号メニューを表示します。外付けディスプレイや特殊なネットワーク設定は不要です。先生がスケッチを書き込んだ後、PCとボードをUSBで接続して使います。
+## 🚀 はじめかた
 
-```text
-===== UnoOS | はじめよう =====
- 1  メモを書く
- 2  ファイルを開く・作る
- 3  Arduino LED・センサー実験
- 4  LEDプログラムを作る
- 5  LEDプログラムを実行する
- 6  はじめてガイド
- 7  編集モードを切り替える
- 8  センサーで条件分岐を学ぶ
- 0  コマンド入力に切り替える
-```
+<p align="center"><img src="docs/images/steps.svg" alt="1 USBでつなぐ、2 書き込む、3 実行を押す" width="960"></p>
 
-### 授業の準備
+1. [Releases](https://github.com/physics11688/UnoOS/releases) から、自分のパソコン用のファイルをダウンロードして展開します（最初の公開版は準備中です）。
+2. **UnoOS** を開き、Arduino UNO R4 WiFi をUSBでつなぎます。
+3. **⚡ 書き込み・Wi-Fi** → **書き込む** を押します。最初の1回だけです。
+4. **▶ 実行** を押すと、プログラムが動きます。
 
-1. 下記の書き込み手順は先生が行い、生徒はUSBケーブルで接続します。
-2. Arduino IDEのシリアルモニタで **115200 baud、改行あり（LFまたはCRLF）** に設定します。日本語表示にはUTF-8が必要です。
-3. 画面が空の場合はEnterを送信するか、`menu` と入力します。番号を送信するだけで操作できます。
-
-既定は **かんたんモード**。ファイルを開くと内容を行番号付きで表示し、次の操作を選べます。ANSI画面制御や制御キーを必要としません（入出力はホストで試験済み、Arduino IDEと実機の組み合わせは未確認）。
-
-| 番号 | 操作 |
+| パソコン | ファイル |
 |---|---|
-| 1 | 行を追加（次に本文を送信） |
-| 2 | 行を変更（行番号を送信し、続けて新しい内容を送信） |
-| 3 | 行を削除（行番号を送信） |
-| 4 | 一覧の次の8行 |
-| 5 | 保存してメニューに戻る |
-| 6 | 元に戻す |
-| 0 | 戻る（未保存なら確認） |
+| 🪟 Windows 10 / 11 | `UnoOS-windows.zip` |
+| 🍎 macOS 11以降 | `UnoOS-macos.zip` |
+| 🐧 Linux | `UnoOS-linux-x64.zip` / `UnoOS-linux-arm64.zip` |
 
-新しいファイルを作るにはメインメニューの2、N、ファイル名の順です。ファイル名に日本語・空白を使用できます（最大23バイト、`/`は不可）。1行の入力は191バイトまで、1ファイルは2,047バイトまで。複数行をまとめて貼る場合はmicroを使用してください。対応端末のブラケットペーストはPythonの字下げを保ちます。
+Arduino IDEやPythonのインストールは要りません。
 
-**通常のmicroエディタ**を使いたい場合はANSI対応端末でメインメニューの7を選びます。日本語の保存・終了案内が付いた全画面エディタに切り替わります（Ctrl+S / F2 保存、Ctrl+Q / F10 終了）。メニューの7をもう一度選ぶか再起動すると簡単モードに戻ります。シェルからの `micro FILE` は常に従来の全画面版です。
+> [!WARNING]
+> 書き込むと、今ボードに入っているスケッチは置き換わります。
 
-### 4つの練習
+## ✨ できること
 
-- メモを書く：メニュー1 → 行を追加 → 保存して戻る → メニュー2で開き直す。
-- LED実験：メニュー3 → 点灯、消灯、点滅の番号を選び、D13の基板LEDを観察する。A0の読み出しもできます。外部回路の接続は先生がボードの仕様に従って確認してください。
-- プログラムを作る：メニュー4 → サンプルの `repeat 3` や `sleep 300` の行を変更 → 保存 → メニュー5で実行。実行中は **0 + Enter** かCtrl+Cで停止できます。
+<p align="center"><img src="docs/images/screen.png" alt="エラーの行、原因、直し方と修正ボタンが出ているUnoOSの画面" width="900"></p>
 
-- センサーで条件分岐：メニュー8 → 1でサンプルを編集して保存 → 2で実行。A0の値に応じてLEDが変化します。入力の配線は先生と確認し、未接続時の値は安定しないことに注意してください。
-
-案内メニューから消去・フォーマット操作は提供しません（誤操作を避けるためのUIで、権限管理ではありません）。既存データが保護された読み取り専用状態では保存できません。先生に相談してください。通常のコマンドは引き続き使用可能で、メニュー0でLinux風のシェル、`menu` で初心者メニューに戻れます。
-
-## 重要：ストレージと更新
-
-**内蔵 8 KiB データFlash全体を UnoOS 専用とします。既存データを必ずバックアップしてください。** EEPROM ライブラリを使う他の処理と併用しないでください。スケッチ書き込み時のデータ保持も実機で未確認です。
-
-- ファイルの内容はFlashに保存し、RAMにはノード情報と編集中のバッファだけを持ちます。
-- 4 KiB × 2 バンク、各バンクは 1 KiB の消去ブロック4個。ヘッダー16 Bと24ノードのメタデータ696 Bを除いたファイル内容の合計上限は3,384 B（初期ファイル21 Bを含む）。1ファイル最大2,047 B、24ノード（ルートと初期ノードも含む）。
-- `mkdir`, `touch`, `rm`, `echo >`, `echo >>` とエディタ保存は即時永続化。`save` は通常何も書きません。`load` は最新の有効バンクを読み直します。`/tmp` も永続化されます。
-- 更新時は現用バンクを変更せず、別バンクのヘッダーブロックを先に消去し、残りを更新してからヘッダーブロックを最後に書きます。世代番号、長さ、データのCRC32を検証し、起動時に最新の有効なバンクを選びます。暗号学的な改ざん保護ではありません。
-- 旧v1/v2スナップショットは読めます。旧データが先頭4 KiBに収まり新容量に収まる場合、最初の変更時に別バンクへ移行します。4 KiBをまたぐ旧データは読み取り専用。`cat` 等で退避してから初期化してください。保存形式v3は維持します。v0.2以降で1,024 B以上のファイルを保存すると、旧v0.1.xはそのバンクを読めません。旧版へのダウングレードは非対応です。
-- 全バイトが0xFFの未使用ストレージなら初回変更で保存します。未知の形式・破損・消去値が異なる場合は初期ファイルを表示する読み取り専用モードになります。勝手に初期化しません。バックアップのうえ、明示的に初期化する場合のみ `format YES` を実行してください（**全データ消去**）。
-- Flashは書き換え寿命があり、更新時にバンク内の使用ページを再書き込みします。高頻度ログや周期タスクからの連続保存には向きません。未変更のエディタ保存は書き込みを省略します。フラッシュ処理中は協調型タスクの実行が遅れる可能性があります。
-- 電源断耐性はホスト上の模擬テストのみ。実機での停電、消去状態、ドライバや寿命の検証は未実施です。
-
-## 書き込みと使用方法
-
-Arduino IDE 2 のボードマネージャーで Arduino UNO R4 Boards をインストールし、`UnoOS/UnoOS.ino` を開き、Arduino UNO R4 WiFi を選択して通常の書き込みを行います。Core内蔵の DataFlashBlockDevice API を使用（追加ライブラリ不要を想定）。本ローカル環境には Arduino CLI/ARM ツールチェーンと実機がありませんが、GitHub Actionsで独立版のUNO R4 WiFi向けコンパイル・リンクに成功しました。書き込み・実機動作は未確認です。
-
-```sh
-arduino-cli core update-index
-arduino-cli core install arduino:renesas_uno
-arduino-cli compile --fqbn arduino:renesas_uno:unor4wifi UnoOS
-arduino-cli board list
-arduino-cli upload -p COM3 --fqbn arduino:renesas_uno:unor4wifi UnoOS
-```
-
-COM3 は実際のポートに変更。通信は115200 baud、8N1、UTF-8、ソフトウェアフロー制御なし。全画面micro/nanoを使う場合はANSI対応の端末（80×24以上推奨）を使用し、Ctrl+S/Q、Ctrl+C/Vなどを端末が横取りしないようにしてください。WindowsはPuTTYのSerial接続、macOS/Linuxはpyserial等。Arduino IDEのシリアルモニタは既定のかんたんメニュー・行編集・実験に使用できる設計です。全画面micro/nanoにはANSI対応端末を使ってください。
-
-```sh
-# Windows
-py -m pip install pyserial
-py -m serial.tools.miniterm --raw --eol LF COM3 115200
-
-# macOS / Linux
-python3 -m pip install pyserial
-python3 -m serial.tools.miniterm --raw --eol LF /dev/cu.usbmodem1101 115200
-```
-
-ポート名は実際のものに変えてください（`arduino-cli board list` やArduino IDEの「ツール → ポート」で確認）。minitermの終了はCtrl+]。
-
-```sh
-free
-df
-mkdir /home/実験
-micro /home/実験/メモ.txt
-# 日本語を入力して Ctrl+S、Ctrl+Q
-cat /home/実験/メモ.txt
-reboot
-cat /home/実験/メモ.txt
-```
-
-`help` でコマンド一覧。`echo 1 > /dev/gpio13` で基板LED、`cat /dev/adc0` で A0 のADC、`spawn blink 13 500` で点滅タスク、`ps` と `kill PID` で管理。外部回路の電圧・電流、ピン競合に注意してください。
-
-## シェル操作
-
-v0.1.7でシリアル端末での対話操作を改善しました。UTF-8の文字境界を保ち、80桁端末で長いコマンドは左右にスクロールします（より狭い端末・複雑な絵文字の表示は保証しません）。
-
-| キー | 機能 |
+| | |
 |---|---|
-| ← / →、Home / End | カーソル移動 |
-| ↑ / ↓、Ctrl+P / Ctrl+N | コマンド履歴（新しい順、RAM合計256 B） |
-| Tab | コマンド名・単純なパスの補完、候補一覧（日本語対応） |
-| Backspace / Delete、Ctrl+D | 前 / 次の文字を削除 |
-| Ctrl+A / Ctrl+E | 行頭 / 行末 |
-| Ctrl+B / Ctrl+F | 左 / 右 |
-| Ctrl+K / Ctrl+U / Ctrl+C | 行末まで削除 / 行全体を消去 / 入力を中止 |
+| 💡 **まちがいを直せる** | エラーの行、原因、直し方、正しい例を日本語で表示。押すだけで直せるボタンも出ます |
+| ⌨️ **候補から選べる** | `Pin(` と打つと、使えるピン番号が説明つきで出ます。`import` は自動で入ります |
+| 📖 **サンプルつき** | LED、ボタン、サーボ、センサー、Wi-Fi。選んで実行するだけ |
+| ⬆️ **ひとりで動く** | 「ボードに保存」すると、次から電源を入れるだけで動きます |
+| 📶 **Wi-Fiを登録** | 一度登録すれば `wifi.connect()` だけ。プログラムにパスワードを書きません |
+| 🖥️ **ボードだけでも使える** | シリアル画面から、メニュー、エディタ、ファイル、Pythonが使えます |
 
-パス補完は引用符・エスケープを含まない入力、空白やシェル特殊文字のない通常ファイル・ディレクトリが対象です（仮想デバイス名は対象外）。履歴は再起動で消えます。履歴の参照中は未実行の入力を保持せず、最新の履歴から↓を押すと空行になります。入力が容量を超えた場合は切り詰めて実行せず、Ctrl+UまたはCtrl+Cでやり直せます。
+## 🐍 最初のプログラム
 
-```sh
-cp /home/実験/メモ.txt /tmp
-mv /tmp/メモ.txt /tmp/控え.txt
-grep -n "日本語" /tmp/控え.txt
-wc /tmp/控え.txt
-head -n 3 /tmp/控え.txt
-tail -n 3 /tmp/控え.txt
-history
+基板のLEDが点滅します。配線は要りません。
+
+```python
+from machine import Pin
+from time import sleep_ms
+
+led = Pin(13, Pin.OUT)
+while True:
+    led.toggle()
+    sleep_ms(500)
 ```
 
-- `cp` は通常ファイルのみ、`mv` はファイルとディレクトリに対応。既存の宛先は上書きせず、移動先に親自身を含む循環や仮想ファイルへの操作を拒否します。コピー・移動は1回のFlashトランザクションで永続化します。
-- `grep` は正規表現ではなくUTF-8の固定文字列検索です。`wc` はLF数、ASCII空白区切りの単語数、バイト数を表示します（日本語の形態素解析はしません）。`head` と `tail` は既定10行、`-n N` で行数指定。検索や表示コマンドは出力リダイレクトに対応しますが、パイプ・終了ステータスは未対応です。
+## 🧩 しくみ
 
-## 小さなプログラム（`sh`）
+<p align="center"><img src="docs/images/inside.svg" alt="エディタがプログラムをUSBで送り、ボードの中のUnoPythonとUnoOSが動かす" width="960"></p>
 
-保存したテキストファイルを1行ずつ実行する独自の小さなスクリプト機能です。v0.1.9では変数、整数計算、条件分岐、センサー入力を追加しました。POSIXのshではありません。メニュー4は初回のみ以下のサンプルを編集バッファに読み込み、明示的に保存したときにだけ `/home/led.sh` を作成します。既存のファイルを勝手に上書きしません。
+小さなボードなので、大きさに限りがあります。
 
-```sh
-# LEDを3回点滅させよう
-repeat 3
-  gpio 13 1
-  sleep 300
-  gpio 13 0
-  sleep 300
-end
-echo "できた！"
-```
-
-実行：メニュー5、またはシェルで `sh /home/led.sh`。停止：`0` とEnter、またはCtrl+C。
-
-| 命令 | 意味 |
+| | 上限 |
 |---|---|
-| `echo TEXT` | 文章を表示 |
-| `gpio 13 1` / `gpio 13 0` | D13を点灯 / 消灯 |
-| `adc 0` | A0の読み出し |
-| `sleep MS` | 0〜60,000ミリ秒待つ |
-| `repeat N` ... `end` | 1〜100回繰り返す |
-| `let count = 3` | 数を変数に記憶 |
-| `let count = count + 1` | 整数計算（+ - * / %） |
-| `let value = adc 0` / `let state = gpio 13` | A0 / D13の入力を変数に記憶 |
-| `if value >= 512` ... `else` ... `endif` | 条件で処理を選択（elseは省略可） |
-| `echo $value` / `gpio 13 $state` | 変数をコマンドの引数にする |
-| `# コメント` | 行頭コメント（先頭の空白可） |
+| 1つのプログラム | 中身のある行が96行、全体で2047バイト（日本語は1文字3バイト） |
+| ボードに保存できるファイル | 合計で約3.3 KB |
 
-### センサーの値でLEDを制御する
+- `input()` や f文字列（`f"..."`）など、使えない書き方もあります。使える命令は[UnoPythonのAPI](https://github.com/physics11688/UnoPython/blob/main/docs/api.md)にあります。
+- 登録したWi-Fiのパスワードは、ボードの中に暗号化せずに保存されます。ボードを人に渡す前に、シリアル画面で `rm /home/wifi.txt` を実行して消してください。
 
-メニュー8 → 1（編集）→ 保存 → 2（実行）で試せます。初回サンプルは `/home/sensor.sh` へ明示的な保存時だけ作成します。
+## 🆘 こまったとき
 
-```sh
-# A0の値でLEDを制御する
-let threshold = 512
-repeat 5
-  let value = adc 0
-  echo "A0:" $value
-  if value >= threshold
-    gpio 13 1
-  else
-    gpio 13 0
-  endif
-  sleep 500
-end
-```
-
-- 変数は最大16個、符号付き32ビット整数（-2147483648〜2147483647）。名前は英字・数字・アンダースコアで1〜11バイト、先頭は英字かアンダースコア。実行ごとに初期化されます。
-- `let` の代入・演算子の前後は空白で区切り、演算は1つずつ。条件演算子は `==`、`!=`、`<`、`<=`、`>`、`>=`。括弧・論理演算子・文字列変数は未対応。
-- `let`、`if`、`repeat` では変数名または `$名前` を利用可能。通常コマンド内では単独の引数 `$名前` だけが展開されます。文字列途中への埋め込みはできません。
-- repeatとifを合わせて6段まで入れ子にできます。1回の実行で処理する行は10,000行まで（繰り返し、コメント、読み飛ばす分岐を含む）。未定義変数、ゼロ除算、整数範囲超過、閉じ忘れなどはエラーで停止。
-- 1回のtickで最大1行を処理し、sleep中も既存の点滅・カウンタタスクは動作します。通常コマンドにはシェルの引用符・エスケープが使えます。読み取り系の `cat`、`ls`、`pwd`、`uptime`、`wc`、`grep`、`head`、`tail`、`ps`、`df`、`free` と `pwm` も利用可能です。
-- スクリプト内からのファイル変更、リダイレクト、再帰実行、パイプは未対応。エラーの行番号を表示して停止します。実行済みGPIO操作の取り消しはできません。メニュー5・8からの練習は終了・中断時にD13を消灯します。シェルの `sh` では出力状態を維持します。
-
-## micro / nano
-
-独自の軽量C++エディタ（本家microの移植ではありません）。日本語IMEはPC側を利用。UTF-8の日本語入力・ファイル名、全角幅、文字境界、検索、Undo/Redo、自動インデント、C/C++/Arduino/Python/Shell/JSON/INIの簡易ハイライトに対応。複雑な絵文字・結合文字は一部未対応。端末表示幅は固定です。
-
-| micro キー | 機能 |
+| こんなとき | ためすこと |
 |---|---|
-| Ctrl+S / Ctrl+Q | 保存 / 終了 |
-| F2 / F10 | 保存 / 終了（対応する端末で） |
-| Ctrl+A / Shift+矢印 | 全選択 / 範囲選択 |
-| Ctrl+C / Ctrl+X / Ctrl+V | エディタ内コピー / 切り取り / 貼り付け |
-| Ctrl+Z / Ctrl+Y | Undo / Redo（連続入力は1操作、最大5操作・合計512 B） |
-| Ctrl+F / Ctrl+N | 検索 / 次の一致 |
-| Ctrl+G | 行番号を指定して移動 |
-| Ctrl+Home / Ctrl+End | ファイルの先頭 / 末尾 |
-| Ctrl+D | 行複製 |
-| Ctrl+E | コマンド（save, quit, indent, help） |
-| Ctrl+K | micro: エディタ内クリップボードを空にする |
-| Ctrl+L | 再描画 |
+| ボードが見つからない | データ通信ができるUSBケーブルに替える。別のUSB端子に挿す |
+| 使用中と出る | Arduino IDEのシリアルモニタを閉じる |
+| 書き込みが始まらない | 基板のリセットボタンを素早く2回押して、もう一度 |
+| 保存できないと出る | 「書き込み・Wi-Fi」→「うまく保存できないとき」で初期化する（保存したファイルは消えます） |
+| Wi-Fiにつながらない | 2.4GHzのWi-Fiか、名前とパスワードが正しいか確かめる |
 
-上下移動は短い行を挟んでも目標の表示列を維持します。行ジャンプやエディタコマンドを入力した後は検索語の再入力が必要です。
+## 📚 もっと知る
 
-**Python向けの貼り付け**：対応端末ではブラケットペースト（ESC[200~ ... ESC[201~）中の自動字下げを無効にし、改行・スペース・日本語を保持します。貼り付け中の制御キーは通常の操作になりません（Ctrl+Cで中断）。容量や不正な文字で停止した場合、その時点までの編集は残ります。非対応端末ではmicroのCtrl+E → `indent` → Enterで自動字下げを切替。タブは4スペースに変換します。
+- [ボードの中の使い方と保存のしくみ](docs/reference.md)
+- [統合版のビルドと使い方の違い](docs/integrated.md)
+- [UnoPython](https://github.com/physics11688/UnoPython)（ボードの上のPython）
+- [KakisuteApp](https://github.com/physics11688/KakisuteApp)（エディタの元になったアプリ）
 
-**共有2 KiBバッファ**：ファイル本文とコピー内容が同じRAMを使うため、両方の合計（本文終端NUL含む）が2,048 B以内になるように管理します。1,023 B以下なら従来の全選択コピーを維持します。大きなファイルも丸ごと切り取り・貼り付けが可能で、コピーの保持領域が足りない貼り付け・Undo/Redoではコピー内容を消去したことを表示します。通常入力でコピー内容と衝突した場合は編集を拒否し、microではCtrl+K、nanoでは保存して開き直すことでクリップボードを空にできます。
+<details>
+<summary>🛠️ 自分で配布ファイルを作る</summary>
 
-nano は Ctrl+O 保存、Ctrl+X 終了、Ctrl+K 切り取り、Ctrl+U 貼り付け。どちらも最大2,047 B。`kernel.h` の UNOOS_ROOMY=1 はUndo履歴のみ2,048 Bに拡大し、Flash容量は変わりません。Wi-Fi・802.1X・遠隔シェルは未実装です。
-
-## RAMとテスト
-
-ホスト x86-64 GCC の `sizeof(Kernel)` は **4,184 B**（v0.2.1: 4,176 B、v0.2.0: 4,168 B、v0.1.9: 4,144 B、v0.1.8: 4,312 B）。差分描画状態の追加は8 B。本文・クリップボード・リダイレクト・コピー・sh・Pythonソースの共有2 KiB作業領域を維持しています。ファイル最大長2,047 B、データFlashの総容量3,384 Bは変更しません。
-
-### v0.2.1 — 高速化とデータ保護
-
-同一模擬HALと入力による `make bench` の比較：
-
-| 指標 | v0.2.0 | v0.2.1 | 削減 |
-|---|---:|---:|---:|
-| 2バンク起動時のFlash読み出し呼び出し | 6,723 | 3,381 | 49.7% |
-| 4ページ保存時のFlash読み出し呼び出し | 10,069 | 6,727 | 33.2% |
-| 875 Bのファイルをエディタで開くときの読み出し | 1,750 | 875 | 50.0% |
-| 875 Bの反復文字列でgrep検索失敗時の読み出し | 23,195 | 875 | 96.2% |
-| microで80文字を1文字ずつ入力したときの端末出力 | 60,997 B | 33,975 B | 44.3% |
-| microで80文字をまとめて貼ったときの端末出力 | 2,325 B | 1,867 B | 19.7% |
-| 短い複数行ファイルで40文字入力時の端末出力 | 17,848 B | 11,648 B | 34.7% |
-
-- FlashFSはCRC検証と読み込みを一度の走査で行い、64 BのCRC32テーブルを使用。CRCと構造の両方を検証してから有効化します。既存v1/v2/v3形式を変更せず、同じ保存操作のFlashイメージ（FNV-1a: `5e2c466d`）と消去・書き込み回数（各4回）も一致。
-- micro/nanoの差分再描画は変更行のみを更新し、スクロール・選択中・Ctrl+Lでは全画面を再描画。かんたんモードは従来の番号操作のままです。
-- grepはKMPの固定長検索表（192 Bの関数内バッファ）で繰り返し読み出しを防ぎます。
-- 読み出しに失敗したときはエラーで中断し、途中までしか読めていないファイルをコピー・リダイレクト・保存しないようにしました。スクリプトの読み込みに失敗した場合も停止します。
-- 240回のランダムなエディタ操作とANSI全画面との比較、160条件のgrep照合、読み出し障害、CRCが正しくても壊れた構造の拒否を追加。既存の電源断シミュレーション・日本語UI・UnoPython連携試験も継続します。
-
-計測値はホストの処理回数・出力バイト数であり、実機上の所要時間ではありません。一例として、起動時の64 Bキャッシュミス相当数は115→62、保存時は164→111です。
-
-v0.1.8 → v0.1.9 の同一模擬HAL・入力による過去の比較（`tests/bench.cpp`）：
-
-| 指標 | v0.1.8 | v0.1.9 | 削減 |
-|---|---:|---:|---:|
-| Kernelオブジェクト | 4,312 B | 4,144 B | 3.9% |
-| 4ページ保存時のFlashバイト読み出し呼び出し | 19,935 | 10,069 | 49.5% |
-| 2バンク起動時のFlashバイト読み出し呼び出し | 20,124 | 6,723 | 66.6% |
-| 875 Bファイル表示の端末出力呼び出し | 880 | 14 | 98.4% |
-| microで80文字入力時のFlashバイト読み出し | 70,000 | 0 | 100% |
-| 80文字を32バイトずつまとめた入力での端末出力バイト数 | 60,997 | 2,325 | 96.2% |
-
-FlashFSはCRCを計算しながらペイロードを一度ずつ処理し、ヘッダーを最後に保存します。未変更のファイル（CRLFやタブを含む）を開いて保存しても再書き込みしません。microは連続入力をまとめて再描画し、操作ごとのFlash参照を削減。UTF-8文字境界は近傍から探索します。上表はホストでの呼び出し数・転送バイト数で、実機の速度や消費電力ではありません。FlashイメージのFNV-1aは両版で一致し、同じ保存処理の消去・書き込み回数は各4回で変わりません。
-
-v0.1.8 → v0.1.9 当時のホスト `-Os -fstack-usage` の関数単体見積り：editInput 1,120→112 B、editLineAction 256→64 B、execute 560→400 B、mount 912→864 B。ただしcommitは1,232→1,312 Bに増加しました。機能追加によりホスト `-Os` の3オブジェクトのtext合計は54,668→62,696 B（約14.7%増）。いずれもARMの実機総RAM・ROM・呼び出しチェーンの値ではありません。Arduino側HALには64 Bのキャッシュ、保存処理には1,024 Bページバッファが別途必要です。
-
-
-v0.2.0の同一ベンチマークでは、保存時・起動時のFlash読み出し回数、cat呼出し回数、貼り付け時の転送量を維持（起動の出力呼出しのみ6→7、総バイト数は同じ）。ホスト `-Os` のオブジェクトtext合計は62,696→69,285 B（約10.5%増）。editInput 112 B、mount 864 B、commitBytes 1,312 Bの関数単体スタック見積りは同じです。ARMでは実際にビルドして確認する必要があります。
-
-### Arduino UNO R4 WiFi 向け実ビルド（独立版）
-
-[v0.2.1のGitHub Actions](https://github.com/physics11688/UnoOS/actions/runs/52924125067)（コードコミット `d49737e50511aeb6b851ae451b4a6516492c711a`、Arduino Renesas Core 1.6.0）でコンパイル・リンク成功。ホスト通常版・拡張版・ASan/UBSan・実UnoPython連携（通常版・サニタイザ）・ベンチマークもすべて成功。
-
-| リソース | v0.2.0 | v0.2.1 | 上限 |
-|---|---:|---:|---:|
-| プログラムFlash | 105,896 B | 107,016 B（40%） | 262,144 B |
-| 静的RAM | 11,380 B | 11,396 B（34%） | 32,768 B |
-
-静的RAM差し引き21,372 Bはスタック・ヒープ等にも使用されます。UnoPythonをリンクしていない独立版の結果です。両単体の容量を単純加算すると共通Arduino Coreを重複計上するため、統合ファームウェアの実測値にはなりません。実機への書き込みは行っていません。
-
-日本語の初心者メニューを使ったシミュレータで、メモの変更・保存・読み出し・再起動を100回繰り返し、すべて成功しました（模擬Flash、実機の長期耐久試験ではありません）。
-
-### 再現可能なホストテスト
-
-```sh
-make test
-make roomy
-make sanitize
-make bench
-make sim
-./uno_sim
-```
-
-`make board` は Arduino CLI と Renesas Core 1.6.0 を導入した環境で独立版をコンパイルします。書き込みは行いません。[Actions](https://github.com/physics11688/UnoOS/actions) ではホスト試験、独立版と統合版のボードコンパイルが自動実行されます。
-
-シミュレータでも起動時に日本語メニューが出ます。既定の簡単モードはEnterで操作します。シミュレータのストレージはプロセス内メモリで、`reboot` では保持されますがプロセス終了で消えます。Unix端末ではCtrl+]で終了。Windowsでのホストテストは未実施。
-
-## UnoPythonとの統合版
-
-UnoOSとUnoPythonを1つのファームウェアにしたものです。ボード上のエディタで `.py` を書いて保存し、`python /home/hello.py` で実行、`python` で対話モード（`exit()` で終了）に入れます。メニューにも「9 Pythonを使う」が出ます。UnoPythonなしの独立版（`UnoOS/UnoOS.ino`）もこれまでどおり使えます。
-
-### ビルドと書き込み
-
-[Python 3](https://www.python.org/downloads/)、Git、Arduino IDE 2（またはArduino CLI）が必要です。最初にUnoPythonを隣のフォルダに取得します（3つのOS共通）。
+[Python 3](https://www.python.org/downloads/)、[Go](https://go.dev/dl/)、Git、Arduino IDE 2（またはArduino CLI）が必要です。
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 0c51722cb64ec69a17b017415338d115ab555755
+git -C ../UnoPython checkout 569705e420f24dfc86eb11661c9ad92298291682
+git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
+git -C ../KakisuteApp checkout 394c7a1fa2380dc6c9f5e892e6b9464e98252513
+python3 tools/build_app.py
 ```
 
-ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
+Windowsでは最後の行を `py tools/build_app.py` にします。結果は `build/app` に入ります。`v` で始まるタグをpushすると、GitHub Actionsが配布ファイルを作り、下書きのリリースに入れます。
 
-| OS | 開くアプリ | コマンド |
-|---|---|---|
-| Windows | PowerShell | `py tools/build_integrated.py --port auto` |
-| macOS / Linux | ターミナル | `python3 tools/build_integrated.py --port auto` |
-
-- ボードが見つからない、または複数つないでいるときは、`auto` を `COM5`（Windows）や `/dev/cu.usbmodem...`（macOS）のようなポート名に変えます。
-- **置き場所**: ホームディレクトリの下ならどこでも構いません（日本語のユーザー名や長いパスにも対応）。
-- **macOS（M1以降）**: Rosettaが必要です。まだなければ `softwareupdate --install-rosetta` を実行します。
-
-`--port auto` を外すとビルドだけ行います。`--profile wifi` / `--profile ble` で無線を片方に絞れます。`--direct-radio` は最小サイズの実験版です。
-
-**UnoPython単体版からの書き換え**：`:save` したプログラムは引き継がれません。同じデータFlashを使うため、UnoOSは中身を守って読み取り専用で起動します。元のコードがPCにあることを確かめてから `format YES` で初期化してください。
-
-### 使い方の違い
-
-| UnoPython単体版 | 統合版 |
-|---|---|
-| `:paste` で転送 | 同じ（`python` の対話モードで）。または `micro /home/hello.py` に貼り付けて Ctrl+S |
-| `:run` | `python /home/hello.py` |
-| `:save`（電源オンで自動実行） | `/home/main.py` という名前で保存 |
-| `:erase` | `rm /home/main.py`（または `mv` で別名にする） |
-| `tools/upload.py` | 同じ。`--save` で `/home/main.py` に保存（`--store` は `--save` と一緒に使う） |
-
-- PCからは、[KakisuteApp](https://github.com/physics11688/KakisuteApp)のArduinoタブで書いて「実行」「ボードに保存」もできます。
-- エラーは、行番号と理由に続けてその行の内容も表示します。
-- `/home/main.py` があると、起動の2秒後に自動実行します。その間に何かキーを押すと中止します。
-- 実行中のCtrl+Cはそのプログラムだけを止めます。次の実行や対話モードには影響しません。
-- PythonモードにはGPIO点滅タスクが動いていない時だけ入れます。その他のOSタスクは一時停止し、終了時に再スケジュールします。終了時にサーボとBLEは停止しますが、GPIOの出力とWi-Fi接続は残ります。
-- ADCは14 bitで測り、`adc` コマンドでは従来どおり0〜1023、Pythonの `read_u16()` では0〜65535で表示します。
-- 関数・ブロック・かっこの入れ子でメモリが足りなくなると、`not enough memory for this nesting` で停止しシェルに戻ります。
-
-### 構成
-
-```text
-UnoOS                (メニュー、シェル、micro、FlashFS、入力の排他管理)
-  BoardHAL           (独立版と統合版で共用)
-  LanguageRuntime    (begin / input / tick / end)
-    UnoPythonRuntime (integration/ のアダプター)
-      UnoVM          (UnoPythonリポジトリ)
-      BoardIO        (UnoPythonリポジトリの UnoBoardIO.h)
-```
-
-- `tools/build_integrated.py` が両方のソースを `build/UnoOSPython` に集め、UnoPythonの `tools/build.py` でビルドします。UnoPythonのコードはこのリポジトリに複製しません。
-- `UnoOS/runtime.h`: 実行環境の小さな契約。Pythonのソースとエディタは2 KiBの作業領域を共用し、実行中だけ借ります。
-- `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
-
-### サイズ（Wi-Fi＋BLE版）
-
-| | プログラムFlash | 静的RAM |
-|---|---:|---:|
-| 統合版 | 209,316 B（79%） | 19,256 B |
-
-GCC 13.2.1とRenesas Core 1.6.0のソースを使った手元のリンク結果です。公式ツールチェーンでは静的RAMが約2 KB大きくなる見込みです（UnoPython単体での差から推定）。残りをスタックとヒープで共有します。
-
-**実機では未確認です。** Ctrl+C、保存、無線、長時間動作はPC上の模擬ボードでのテストだけです。
-
-### ホスト統合試験
-
-```sh
-make test-unopython UNOPYTHON_DIR=../UnoPython/UnoPython      # カーネル＋実VM
-make test-integrated UNOPYTHON_DIR=../UnoPython/UnoPython     # 統合スケッチ全体＋模擬ボード
-make sanitize-unopython sanitize-integrated UNOPYTHON_DIR=../UnoPython/UnoPython
-```
-
-`test-integrated` は実際のスケッチの `setup()` / `loop()` を模擬のArduinoヘッダーで動かし、ファイル実行、対話モードの表示、Ctrl+C後の再実行、ADC、自動実行と中止、メモリ不足からの復帰を確認します。
-
-参照：Arduino Core DataFlashBlockDevice の公式ソース https://github.com/arduino/ArduinoCore-renesas/tree/main/libraries/BlockDevices 、ボード定義 https://github.com/arduino/ArduinoCore-renesas/blob/main/variants/UNOWIFIR4/pins_arduino.h 。
+</details>

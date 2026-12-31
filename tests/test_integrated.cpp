@@ -53,6 +53,17 @@ int main(){
   has(paste("print('saved')\n",":save 0123abcd"),"[RESULT 0123abcd SAVED]\r\n>>> ");
   has(send("6*7\r"),"42");send(":paste\n");send("print(1)\n");has(send("\x03"),"中断しました");
   has(send("cat /home/main.py\r"),"print('saved')");send("rm /home/main.py\r");
+  // Wi-Fi registered from the PC: connect() needs no name or password in the program.
+  {const std::string join="import network\nw=network.WLAN(network.STA_IF)\nw.active(True)\nw.connect()\n";
+   send("python\r");has(paste(join,":end 0123abcd"),"no saved Wi-Fi settings");
+   has(paste("\xe6\x95\x99\xe5\xae\xa4 5\npass word#1\n",":wifi 0123abcd"),"SAVED]");lacks(Serial.tx,"pass word");
+   has(paste(join,":end 0123abcd"),"OK]");assert(WiFi.joined=="\xe6\x95\x99\xe5\xae\xa4 5|pass word#1");
+   paste("open\n",":wifi 0123abcd");paste(join,":end 0123abcd");assert(WiFi.joined=="open");
+   for(const std::string& bad:{std::string("\nx\n"),std::string(33,'n')+"\nx\n",std::string("n\n")+std::string(64,'p')+"\n",std::string(200/2+10,'q')+"\n"}){
+    paste(bad,":wifi 0123abcd");has(paste(join,":end 0123abcd"),"no saved Wi-Fi settings");}
+   paste(std::string(32,'n')+"\n"+std::string(63,'p')+"\n",":wifi 0123abcd");has(paste(join,":end 0123abcd"),"OK]");
+   assert(WiFi.joined==std::string(32,'n')+"|"+std::string(63,'p'));
+   send(":quit\r");send("rm /home/wifi.txt\r");}
   has(send("\x03"),"^C\r\n");
   // Both sides scale the same 14-bit reading correctly.
   fakeAnalog()=16383;has(send("adc 0\r"),"1023");

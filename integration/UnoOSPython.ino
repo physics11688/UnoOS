@@ -10,6 +10,7 @@ struct PythonIO : BoardIO {
   void text(const char* s) override {
     uno::crlf(s,[](const char* p,size_t n){Serial.write((const uint8_t*)p,n);});
   }
+  bool wifiSaved(char (&name)[33],char (&password)[64]) override;
 };
 
 static BoardHAL board;
@@ -17,6 +18,7 @@ static PythonIO pythonIO;
 static UnoVM vm(pythonIO);
 static uno::UnoPythonRuntime python(vm);
 static uno::Kernel kernel(board,&python);
+bool PythonIO::wifiSaved(char (&name)[33],char (&password)[64]) {return python.wifi(name,password);}
 
 void setup() { board.begin(); kernel.boot(); }
 void loop() { pythonIO.radioTick(); board.poll(kernel); }

@@ -28,6 +28,7 @@ class UnoPythonRuntime final : public LanguageRuntime {
   // Transfer from a PC editor, compatible with UnoPython's own :paste. The
   // program collects in the workspace; its start of line is kept separately, as
   // the closing command must be readable even when the workspace is full.
+  static constexpr const char* WifiFile="/home/wifi.txt";
   bool paste=false, rejected=false;
   uint8_t headLen=0; char head[16]{};
   size_t lineLen=0;
@@ -64,24 +65,25 @@ class UnoPythonRuntime final : public LanguageRuntime {
       source[used++]=c;return;
     }
     head[headLen]=0;const char* token;
-    bool run=closing(":end",token),store=!run&&closing(":save",token);
-    if(run||store){
+    bool run=closing(":end",token);
+    const char* file=run?nullptr:closing(":save",token)?"/home/main.py":closing(":wifi",token)?WifiFile:nullptr;
+    if(run||file){
       // The command itself was collected too, as far as it fitted.
       if(!rejected&&!overflow)used-=lineLen;
       else while(used&&source[used-1]!='\n')used--;
-      source[used]=0;finishPaste(store,token);return;
+      source[used]=0;finishPaste(file,token);return;
     }
     if(overflow||used+2>size_t(UnoVM::SOURCE)){if(!rejected)host->print("Program too large or line too long\r\n");rejected=true;}
     else source[used++]='\n';
     if(rejected)used=0;
     lineLen=0;headLen=0;overflow=false;host->print("... ");
   }
-  void finishPaste(bool store,const char* token){
+  void finishPaste(const char* file,const char* token){
     const char* status="ERROR";
     if(rejected)host->print("[ERROR] Paste rejected; upload again.\r\n");
     else if(!utf8::valid(source,used,true))host->print("無効なUTF-8入力です。\r\n");
-    else if(store){
-      FileResult result=host->writeText("/home/main.py",source,used);
+    else if(file){
+      FileResult result=host->writeText(file,source,used);
       if(result==FileResult::Ok)status="SAVED";
       else host->print(result==FileResult::ReadOnly?"保存できません。初期化されていないボードでは、UnoOSで format YES を実行してください（保存データは消えます）。\r\n":
                        result==FileResult::NoSpace||result==FileResult::NoNodes?"保存できません。空き容量が足りません。\r\n":"保存できません。\r\n");
@@ -93,6 +95,15 @@ class UnoPythonRuntime final : public LanguageRuntime {
   }
 public:
   explicit UnoPythonRuntime(UnoVM& v):vm(v){}
+  // Registered Wi-Fi: the first line is the name, the second the password.
+  bool wifi(char (&name)[33],char (&password)[64]){
+    char text[104];size_t n=0;
+    if(!host||host->readText(WifiFile,text,sizeof(text),n)!=FileResult::Ok)return false;
+    const char* p=text;size_t a=strcspn(p,"\r\n");if(!a||a>=sizeof(name))return false;
+    memcpy(name,p,a);name[a]=0;p+=a;if(*p=='\r')p++;if(*p=='\n')p++;
+    size_t b=strcspn(p,"\r\n");if(b>=sizeof(password))return false;
+    memcpy(password,p,b);password[b]=0;return true;
+  }
   RuntimeState begin(RuntimeHost& h,char* work,size_t capacity,size_t length,bool interactive)override{
     if(capacity<size_t(UnoVM::SOURCE)||length>=size_t(UnoVM::SOURCE))return RuntimeState::Failed;
     vm.reset();host=&h;source=work;used=length;repl=interactive;pending=!interactive;overflow=cr=paste=false;
@@ -108,7 +119,7 @@ public:
       source[used]=0;host->print("\r\n");
       if(!overflow&&(!strcmp(source,"exit()")||!strcmp(source,":quit")))return RuntimeState::Finished;
       if(!overflow&&!strcmp(source,":paste")){startPaste();return RuntimeState::Running;}
-      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :quit\r\n");
+      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :quit\r\n");
       else if(overflow)host->print("入力が長すぎます (191 Bまで)。\r\n");
       else if(!utf8::valid(source,used,true))host->print("無効なUTF-8入力です。\r\n");
       else if(used&&!vm.execute(source,true))report(false);
