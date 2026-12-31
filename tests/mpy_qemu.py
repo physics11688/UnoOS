@@ -47,9 +47,14 @@ def main(name, image):
     except SystemExit:
         trace = re.findall(rb"(0x4[0-9a-f]{7}):0x3", b.seen)
         if trace:  # it crashed: name the functions
+            for line in b.seen.decode(errors="replace").splitlines():
+                if re.match(r"Guru|assert|abort|PC |A\d|EXCVADDR", line.strip()):
+                    print(line.strip())
             subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-addr2line", "-pfiaC", "-e", elf, *(a.decode() for a in trace[:24])])
         # Show where it hangs.
-        subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-ex", "target remote :1234", "-ex", "thread apply all bt 20", elf], timeout=60)
+        subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-ex", "target remote :1234", "-ex", "thread apply all bt 20",
+                        # The memory areas that ESP-IDF gives out.
+                        "-ex", "set $h = registered_heaps.slh_first", *(["-ex", "p/x *$h", "-ex", "set $h = $h->next.sle_next"] * 6), elf], timeout=60)
         raise
     print(f"{host.checks} checks in the emulator passed")
 
