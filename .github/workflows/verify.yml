@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: e7b3ce632cdae7c7718e156ee1695fbf08e78893
+          ref: 6691737bc013257c0db41afb617e4eac98ce1d26
           path: deps/UnoPython
           persist-credentials: false
       - run: make test roomy
@@ -62,7 +62,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: e7b3ce632cdae7c7718e156ee1695fbf08e78893
+          ref: 6691737bc013257c0db41afb617e4eac98ce1d26
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
@@ -85,6 +85,6 @@ jobs:
           ram = int(re.findall(r"Global variables use (\d+) bytes", text)[-1])
           print(f"Flash {flash}, static RAM {ram} bytes")
           official = "${{ matrix.options }}" != ""
-          assert flash <= (212000 if official else 186000), "Flash budget exceeded"
+          assert flash <= (216000 if official else 190000), "Flash budget exceeded"
           assert ram <= (22000 if official else 19500), "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE

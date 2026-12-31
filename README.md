@@ -33,6 +33,8 @@ Arduino IDEやPythonのインストールは要りません。
 | 💡 **まちがいを直せる** | エラーの行、原因、直し方、正しい例を日本語で表示。押すだけで直せるボタンも出ます |
 | ⌨️ **候補から選べる** | `Pin(` と打つと、使えるピン番号が説明つきで出ます。`import` は自動で入ります |
 | 📖 **サンプルつき** | LED、ボタン、サーボ、センサー、Wi-Fi。選んで実行するだけ |
+| 🎨 **LEDに絵と文字** | 基板のLEDに出す絵を、画面でクリックして描けます。文字も流せます |
+| 🎵 **部品をすぐ使える** | メロディー、カラーLEDテープ、温度・湿度、距離、Wi-Fiで合う時計 |
 | ⬆️ **ひとりで動く** | 「ボードに保存」すると、次から電源を入れるだけで動きます |
 | 📶 **Wi-Fiを登録** | 一度登録すれば `wifi.connect()` だけ。プログラムにパスワードを書きません |
 | 🖥️ **ボードだけでも使える** | シリアル画面から、メニュー、エディタ、ファイル、Pythonが使えます |
@@ -50,6 +52,15 @@ while True:
     led.toggle()
     sleep_ms(500)
 ```
+
+基板のLEDに文字も出せます。
+
+```python
+import matrix
+matrix.show("HELLO")
+```
+
+<p align="center"><img src="docs/images/draw.png" alt="12×8個のLEDをクリックしてハートの絵を描く画面" width="420"></p>
 
 ## 🧩 しくみ
 
@@ -89,9 +100,9 @@ while True:
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout e7b3ce632cdae7c7718e156ee1695fbf08e78893
+git -C ../UnoPython checkout 6691737bc013257c0db41afb617e4eac98ce1d26
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
-git -C ../KakisuteApp checkout 394c7a1fa2380dc6c9f5e892e6b9464e98252513
+git -C ../KakisuteApp checkout 428ea9b6643ec2213660a94d5547fb9410682161
 python3 tools/build_app.py
 ```
 
