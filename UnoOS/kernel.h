@@ -53,7 +53,7 @@ class Kernel : private RuntimeHost {
   FileResult storeText(const char*,const char*,size_t,bool=false);
   FileResult storeAt(int,const char*,const char*,size_t,bool);
   Node nodes[Nodes]{};
-  int8_t bank=-1; uint32_t generation=0; bool writeLocked=false;
+  int8_t bank=-1; uint32_t generation=0, settingsEpoch=0; bool writeLocked=false;
   Task tasks[Tasks]{};
   uint8_t cwd=0, nextPid=2;
   uint32_t started=0;
@@ -107,6 +107,8 @@ public:
   void boot(); void tick(); void input(char); void run(const char*);
   // Text files for the firmware's own settings, at any time.
   FileResult settings(const char* path,char* dst,size_t capacity,size_t& length){return loadText(path,dst,capacity,length);}
+  // RAM-only token changes on successful mount or fresh filesystem, including format/load.
+  uint32_t settingsRevision() const{return settingsEpoch;}
   bool busy() const {return runtimeActive;}
   void beginInputBatch(){batching=true;} void endInputBatch();
 };

@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 env:
-  UNOPYTHON: 321d8dec76cb29221f5f8b97b6035e1c7618969d
+  UNOPYTHON: 56641d66da804e86560739d23e00e5baef14880b
   KAKISUTE: ceacb7a209da66b54180027f84815001b5ce7c69
 jobs:
   firmware:

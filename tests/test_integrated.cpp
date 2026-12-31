@@ -33,7 +33,7 @@ int main(){
   has(send("'\xe3\x81\x82\x7f"),"\b \b\b \b");has(send("z'\r"),"'z'");
   has(send("exit()\r"),"終了しました");
   // Transfer from a PC editor: runs without a flash write, reports by token.
-  send("python\r");has(send(":help\r"),"UnoOS Python 1 |");
+  send("python\r");has(send(":help\r"),"UnoOS Python 1 |");has(send(":mem\r"),"VM pools (last run; not total RAM)");
   auto paste=[&](const std::string& text,const std::string& close){has(send(":paste\n"),"... ");send(text);return send(close+"\n");};
   auto writes=[]{int n=0;for(int k:DataFlashBlockDevice::getInstance().programs)n+=k;return n;};const int before=writes();
   for(int i=0;i<3;i++)has(paste("def f(x):\n    return x*2\n\nprint(f(21),'\xe3\x81\x82')\n",":end 0123abcd"),"42 \xe3\x81\x82\r\n[RESULT 0123abcd OK]\r\n>>> ");

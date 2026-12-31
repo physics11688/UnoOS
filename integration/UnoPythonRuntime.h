@@ -119,7 +119,8 @@ public:
       source[used]=0;host->print("\r\n");
       if(!overflow&&(!strcmp(source,"exit()")||!strcmp(source,":quit")))return RuntimeState::Finished;
       if(!overflow&&!strcmp(source,":paste")){startPaste();return RuntimeState::Running;}
-      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :key :remote :quit\r\n");
+      if(!overflow&&!strcmp(source,":help"))host->print("UnoOS Python 1 | :paste :end :save :wifi :key :remote :mem :quit\r\n");
+      else if(!overflow&&!strcmp(source,":mem"))vm.reportMemory();
       else if(!overflow&&!strcmp(source,":remote")){char s[24]="OFF";if(remote)remote(s);host->print("[REMOTE ");host->print(s);host->print("]\r\n");}
       else if(overflow)host->print("入力が長すぎます (191 Bまで)。\r\n");
       else if(!utf8::valid(source,used,true))host->print("無効なUTF-8入力です。\r\n");
