@@ -79,11 +79,16 @@ arduino-cli upload -p COM3 --fqbn arduino:renesas_uno:unor4wifi UnoOS
 COM3 は実際のポートに変更。通信は115200 baud、8N1、UTF-8、ソフトウェアフロー制御なし。全画面micro/nanoを使う場合はANSI対応の端末（80×24以上推奨）を使用し、Ctrl+S/Q、Ctrl+C/Vなどを端末が横取りしないようにしてください。WindowsはPuTTYのSerial接続、macOS/Linuxはpyserial等。Arduino IDEのシリアルモニタは既定のかんたんメニュー・行編集・実験に使用できる設計です。全画面micro/nanoにはANSI対応端末を使ってください。
 
 ```sh
-python -m pip install pyserial
-python -m serial.tools.miniterm --raw --eol LF COM3 115200
+# Windows
+py -m pip install pyserial
+py -m serial.tools.miniterm --raw --eol LF COM3 115200
+
+# macOS / Linux
+python3 -m pip install pyserial
+python3 -m serial.tools.miniterm --raw --eol LF /dev/cu.usbmodem1101 115200
 ```
 
-macOSは `python3`、`/dev/cu.usbmodem...` など。minitermの終了はCtrl+]。
+ポート名は実際のものに変えてください（`arduino-cli board list` やArduino IDEの「ツール → ポート」で確認）。minitermの終了はCtrl+]。
 
 ```sh
 free
@@ -289,15 +294,25 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ### ビルドと書き込み
 
-Arduino CLIとPython 3が必要です。UnoPythonを隣に取得し、コマンド1つでビルドします。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
+[Python 3](https://www.python.org/downloads/)、Git、Arduino IDE 2（またはArduino CLI）が必要です。最初にUnoPythonを隣のフォルダに取得します（3つのOS共通）。
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 8a64c0fc8b93dce155e27aed69bc1b5868ce96bd
-python3 tools/build_integrated.py --port COM5
+git -C ../UnoPython checkout bfd34bffe7c2f00f7e9b2dbc0f23ff042e59978d
 ```
 
-`--port COM5` を外すとビルドだけ行います。`--profile wifi` / `--profile ble` で無線を片方に絞れます。`--direct-radio` は最小サイズの実験版です。
+ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
+
+| OS | 開くアプリ | コマンド |
+|---|---|---|
+| Windows | PowerShell | `py tools/build_integrated.py --port auto` |
+| macOS / Linux | ターミナル | `python3 tools/build_integrated.py --port auto` |
+
+- ボードが見つからない、または複数つないでいるときは、`auto` を `COM5`（Windows）や `/dev/cu.usbmodem...`（macOS）のようなポート名に変えます。
+- **Windows**: 2つのリポジトリは `C:\UnoOS` と `C:\UnoPython` のような短い英数字だけの場所に置いてください。
+- **macOS（M1以降）**: Rosettaが必要です。まだなければ `softwareupdate --install-rosetta` を実行します。
+
+`--port auto` を外すとビルドだけ行います。`--profile wifi` / `--profile ble` で無線を片方に絞れます。`--direct-radio` は最小サイズの実験版です。
 
 **UnoPython単体版からの書き換え**：`:save` したプログラムは引き継がれません。同じデータFlashを使うため、UnoOSは中身を守って読み取り専用で起動します。元のコードがPCにあることを確かめてから `format YES` で初期化してください。
 

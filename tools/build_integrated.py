@@ -3,7 +3,7 @@
 
 The sources of both checkouts are copied into build/UnoOSPython, then compiled
 with UnoPython's own build tool (same pinned toolchain and compact settings).
-Options that are not listed here are passed on to it, for example --port COM5,
+Options that are not listed here are passed on to it, for example --port auto,
 --profile wifi or --direct-radio.
 """
 import argparse
@@ -29,11 +29,14 @@ def assemble(unopython, sketch=SKETCH):
     clash = sorted({name for name in names if names.count(name) > 1})
     if clash:
         raise SystemExit(f"file names used twice: {', '.join(clash)}")
-    if sketch.exists():
-        shutil.rmtree(sketch)
-    sketch.mkdir(parents=True)
+    # Update in place: Windows cannot delete a folder that is open elsewhere, and
+    # unchanged time stamps let the next build reuse its object files.
+    sketch.mkdir(parents=True, exist_ok=True)
+    for path in sketch.iterdir():
+        if path.is_file() and path.name not in {source.name for source in files}:
+            path.unlink()
     for path in files:
-        shutil.copy(path, sketch)
+        shutil.copy2(path, sketch)
     return sketch
 
 

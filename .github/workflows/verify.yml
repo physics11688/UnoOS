@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 8a64c0fc8b93dce155e27aed69bc1b5868ce96bd
+          ref: bfd34bffe7c2f00f7e9b2dbc0f23ff042e59978d
           path: deps/UnoPython
           persist-credentials: false
       - run: make test roomy
@@ -34,13 +34,27 @@ jobs:
       - run: arduino-cli core update-index
       - run: arduino-cli core install arduino:renesas_uno@1.6.0
       - run: make board
+  mac-host:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: make test roomy
   integrated:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
-        options: ["", "--direct-radio"]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        options: [""]
+        include:
+          - os: ubuntu-latest
+            options: --direct-radio
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,22 +62,25 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 8a64c0fc8b93dce155e27aed69bc1b5868ce96bd
+          ref: bfd34bffe7c2f00f7e9b2dbc0f23ff042e59978d
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
         with:
           version: "1.x"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Build UnoOS with UnoPython
         run: |
           set -o pipefail
-          python3 tools/build_integrated.py --unopython deps/UnoPython ${{ matrix.options }} 2>&1 | tee build.log
+          python tools/build_integrated.py --unopython deps/UnoPython ${{ matrix.options }} 2>&1 | tee build.log
       - name: Enforce the size budget
         run: |
-          python3 - <<'PYCODE'
+          python - <<'PYCODE'
           import re
           from pathlib import Path
-          text = Path("build.log").read_text()
+          text = Path("build.log").read_text(encoding="utf-8", errors="replace")
           flash = int(re.findall(r"Sketch uses (\d+) bytes", text)[-1])
           ram = int(re.findall(r"Global variables use (\d+) bytes", text)[-1])
           print(f"Flash {flash}, static RAM {ram} bytes")
