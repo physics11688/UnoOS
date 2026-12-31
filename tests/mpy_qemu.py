@@ -8,6 +8,7 @@ ESP32-S3 needs a build without USB ("esp32-s3-emulator" in build_micropython.py)
 """
 import os
 import pty
+import subprocess
 import sys
 import tempfile
 import time
@@ -22,7 +23,7 @@ class Emulator(host.Board):
     def __init__(self, name, flash):
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            os.execvp("qemu-system-xtensa", ["qemu-system-xtensa", "-nographic", "-monitor", "none", "-serial", "stdio",
+            os.execvp("qemu-system-xtensa", ["qemu-system-xtensa", "-nographic", "-gdb", "tcp::1234", "-monitor", "none", "-serial", "stdio",
                                              "-machine", MACHINES[name][0], "-drive", f"file={flash},if=mtd,format=raw",
                                              "-global", f"driver=timer.{MACHINES[name][0]}.timg,property=wdt_disable,value=true"])
         tty.setraw(self.fd)
@@ -37,7 +38,13 @@ def main(name, image):
     with open(flash, "wb") as f:
         f.write(data.ljust(size << 20, b"\xff"))
     b = Emulator(name, flash)
-    b.expect("選択 > ", 60)
+    try:
+        b.expect("選択 > ", 60)
+    except SystemExit:
+        # Show where it hangs, if this is a build folder's own firmware.
+        elf = os.path.join(host.HERE, "../build", "micropython-" + os.path.basename(image)[len("unoos-"):-len(".bin")], "micropython.elf")
+        subprocess.run([f"xtensa-{MACHINES[name][0]}-elf-gdb", "-batch", "-ex", "target remote :1234", "-ex", "info threads", "-ex", "thread apply all bt 12", elf], timeout=60)
+        raise
     b.type("0\r", "root@uno:", 20)
     print(b.type("uname -a\r", None, 20), b.type("free\r", None, 20), b.type("df\r", None, 20))
     b.shell("echo hello > /home/note.txt", "", 20)
