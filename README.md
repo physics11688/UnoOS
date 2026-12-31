@@ -298,7 +298,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout bfd34bffe7c2f00f7e9b2dbc0f23ff042e59978d
+git -C ../UnoPython checkout 0c51722cb64ec69a17b017415338d115ab555755
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -309,7 +309,7 @@ git -C ../UnoPython checkout bfd34bffe7c2f00f7e9b2dbc0f23ff042e59978d
 | macOS / Linux | ターミナル | `python3 tools/build_integrated.py --port auto` |
 
 - ボードが見つからない、または複数つないでいるときは、`auto` を `COM5`（Windows）や `/dev/cu.usbmodem...`（macOS）のようなポート名に変えます。
-- **Windows**: 2つのリポジトリは `C:\UnoOS` と `C:\UnoPython` のような短い英数字だけの場所に置いてください。
+- **置き場所**: ホームディレクトリの下ならどこでも構いません（日本語のユーザー名や長いパスにも対応）。
 - **macOS（M1以降）**: Rosettaが必要です。まだなければ `softwareupdate --install-rosetta` を実行します。
 
 `--port auto` を外すとビルドだけ行います。`--profile wifi` / `--profile ble` で無線を片方に絞れます。`--direct-radio` は最小サイズの実験版です。
@@ -320,12 +320,14 @@ git -C ../UnoPython checkout bfd34bffe7c2f00f7e9b2dbc0f23ff042e59978d
 
 | UnoPython単体版 | 統合版 |
 |---|---|
-| `:paste` で転送 | `micro /home/hello.py` に貼り付けて Ctrl+S |
+| `:paste` で転送 | 同じ（`python` の対話モードで）。または `micro /home/hello.py` に貼り付けて Ctrl+S |
 | `:run` | `python /home/hello.py` |
 | `:save`（電源オンで自動実行） | `/home/main.py` という名前で保存 |
 | `:erase` | `rm /home/main.py`（または `mv` で別名にする） |
-| `tools/upload.py` | 未対応 |
+| `tools/upload.py` | 同じ。`--save` で `/home/main.py` に保存（`--store` は `--save` と一緒に使う） |
 
+- PCからは、[KakisuteApp](https://github.com/physics11688/KakisuteApp)のArduinoタブで書いて「実行」「ボードに保存」もできます。
+- エラーは、行番号と理由に続けてその行の内容も表示します。
 - `/home/main.py` があると、起動の2秒後に自動実行します。その間に何かキーを押すと中止します。
 - 実行中のCtrl+Cはそのプログラムだけを止めます。次の実行や対話モードには影響しません。
 - PythonモードにはGPIO点滅タスクが動いていない時だけ入れます。その他のOSタスクは一時停止し、終了時に再スケジュールします。終了時にサーボとBLEは停止しますが、GPIOの出力とWi-Fi接続は残ります。

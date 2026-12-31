@@ -32,6 +32,28 @@ int main(){
   has(send("prinx\x7ft('\xe3\x81\x82')\r"),"prinx\b \bt('\xe3\x81\x82')\r\n\xe3\x81\x82\r\n");
   has(send("'\xe3\x81\x82\x7f"),"\b \b\b \b");has(send("z'\r"),"'z'");
   has(send("exit()\r"),"終了しました");
+  // Transfer from a PC editor: runs without a flash write, reports by token.
+  send("python\r");has(send(":help\r"),"UnoOS Python 1 |");
+  auto paste=[&](const std::string& text,const std::string& close){has(send(":paste\n"),"... ");send(text);return send(close+"\n");};
+  auto writes=[]{int n=0;for(int k:DataFlashBlockDevice::getInstance().programs)n+=k;return n;};const int before=writes();
+  for(int i=0;i<3;i++)has(paste("def f(x):\n    return x*2\n\nprint(f(21),'\xe3\x81\x82')\n",":end 0123abcd"),"42 \xe3\x81\x82\r\n[RESULT 0123abcd OK]\r\n>>> ");
+  lacks(Serial.tx,":end");
+  has(paste("print('x')\nprint(nope)\n",":end 0123abcd"),"line 2");has(Serial.tx,"\r\n  > print(nope)\r\n");has(Serial.tx,"[RESULT 0123abcd ERROR]\r\n>>> ");
+  has(paste("print(1)\n:end 0123\n:endx\n",":end 0123abcd"),"ERROR]");
+  has(paste("print('"+std::string(200,'a')+"')\n",":end 0123abcd"),"Paste rejected");
+  {std::string full;while(full.size()+64<2040)full+="#"+std::string(62,'c')+"\n";full+="print(7)\n";
+   std::string exact=full+"#"+std::string(2047-full.size()-2,'d')+"\n";assert(exact.size()==2047);
+   has(paste(exact,":end 0123abcd"),"7\r\n[RESULT 0123abcd OK]");
+   has(paste("#"+exact,":end 0123abcd"),"Paste rejected");
+   has(paste(exact+exact,":end 0123abcd"),"Paste rejected");}
+  has(paste("print(5)\n",":end"),"5\r\n[OK]\r\n>>> ");
+  has(paste("print('\xff')\n",":end 0123abcd"),"ERROR]");
+  assert(writes()==before);
+  send(":paste\n");send("while True: pass\n");has(interruptWhile(":end 0123abcd\n"),"KeyboardInterrupt");has(Serial.tx,"ERROR]\r\n>>> ");
+  has(paste("print('saved')\n",":save 0123abcd"),"[RESULT 0123abcd SAVED]\r\n>>> ");
+  has(send("6*7\r"),"42");send(":paste\n");send("print(1)\n");has(send("\x03"),"中断しました");
+  has(send("cat /home/main.py\r"),"print('saved')");send("rm /home/main.py\r");
+  has(send("\x03"),"^C\r\n");
   // Both sides scale the same 14-bit reading correctly.
   fakeAnalog()=16383;has(send("adc 0\r"),"1023");
   file("/home/adc.py","from machine import ADC\nprint(ADC(14).read_u16())\n");has(send("python /home/adc.py\r"),"65535\r\n");

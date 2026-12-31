@@ -32,5 +32,6 @@
 /sanitized_full.log
 /build/
 /test_integrated
+/board_on_pty
 /test_integrated_san
 __pycache__/
