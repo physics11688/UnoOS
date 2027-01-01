@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: a595c1543fa171144897bc5dd238dcb49f1ae6d5
+          ref: ca47e4b12f1779f411d3aa64f605d00669cee660
           path: deps/UnoPython
           persist-credentials: false
       - run: python3 tools/pack_ui.py --check && python3 tests/check_ui.py
@@ -109,7 +109,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: a595c1543fa171144897bc5dd238dcb49f1ae6d5
+          ref: ca47e4b12f1779f411d3aa64f605d00669cee660
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2

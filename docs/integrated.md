@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout a595c1543fa171144897bc5dd238dcb49f1ae6d5
+git -C ../UnoPython checkout ca47e4b12f1779f411d3aa64f605d00669cee660
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -93,6 +93,18 @@ UnoPython の I²C は A4/A5 のコントローラー、SPI は D11〜D13 の専
 標準ビルドでは、UnoPython のサーボ上限に合わせて内部テーブルを4個分にします。Storage の標準ファイル記述子テーブルは入出力・エラー出力と予備の計4枠です。FlashFS と EEPROM はブロック単位で直接読み書きします。Storage の診断用バッファは診断時だけスタックを128バイト使います。低レベルの診断行は127バイトを超えると末尾が省略されます。保存ファイルや Python の出力の上限は変わりません。変更はビルド専用のツールチェーンに限ります。
 
 シェルと Python の定型エラー文は、統合スケッチを組み立てるときに `tools/pack_errors.py` で圧縮します。エラー時には80バイトの出力バッファに展開し、例外の分類や表示に使います。自分で `raise` した日本語のメッセージはそのまま扱います。CI では C++ の展開結果を元の全文と照合します。
+
+## RAMを節約するには
+
+ビルド時に `--low-ram` を追加します。次のコマンドはビルドだけ行い、ボードには書き込みません。Windows では `python3` を `py` に置き換えてください。
+
+```sh
+python3 tools/build_integrated.py --low-ram
+```
+
+- 標準版は、文字列用の 2,048 B と `bytes` 用の 1,152 B を別々に確保します。
+- 省RAM版では、この2種類で合計 2,048 B を共有します。`bytes` を 1,152 B 使うと、文字列や変数名、終端文字などに使えるのは最大 896 B です。1回で扱うデータの上限は引き続き 512 B です。
+- Python 対話で `:mem` と入力すると、`Shared space left B` に共有領域の残りが表示されます。長い文字列と通信データを同時に使って容量不足になる場合は、`--low-ram` を外して標準版に戻してください。
 
 ## サイズ（Wi-Fi＋BLE版、500行対応、Linux CI）
 
