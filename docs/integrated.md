@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout b54c19afc0961743fa3dd4b746a05055c17b1822
+git -C ../UnoPython checkout eb4e440ef8f8ec1d925f01a19c94dc9033e9f8a8
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -81,6 +81,10 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 - `UnoOS/runtime.h`: 実行環境の小さな契約。Pythonのソースとエディタは2 KiBの作業領域を共用し、実行中だけ借ります。
 - `RuntimeHost::longBegin / longAdd / longEnd / longSave`: 作業領域に入らないプログラムを、ファームウェアの後ろの空きFlashへ順に書き、コピーせずに実行・保存します（下の「長いプログラム」）。
 - `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
+
+## 軽量化の実験版（research/r4-footprint）
+
+標準ビルドでは、UnoPython のサーボ上限に合わせて内部テーブルを4個分にします。Storage の診断用バッファは128バイトです。低レベルの診断行は127バイトを超えると末尾が省略されます。保存ファイルや Python の出力の上限は変わりません。変更はビルド専用のツールチェーンに限ります。
 
 ## サイズ（Wi-Fi＋BLE版、500行対応前の参考値）
 
