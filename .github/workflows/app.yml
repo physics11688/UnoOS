@@ -133,7 +133,13 @@ jobs:
         with:
           name: UnoOS-app
           path: files
-      - run: gh release create "$TAG" files/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "UnoOS $TAG"
+      # A release made on the web page brings its own tag: add the files to it.
+      - run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" files/*.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" files/*.zip --repo "$GITHUB_REPOSITORY" --draft --title "UnoOS $TAG"
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
