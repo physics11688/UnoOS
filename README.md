@@ -18,7 +18,7 @@ PicoとESP32でできることと配線の番号は、[PicoとESP32で使う](do
 
 <p align="center"><img src="docs/images/steps.svg" alt="1 USBでつなぐ、2 書き込む、3 実行を押す" width="960"></p>
 
-1. [Releases](https://github.com/physics11688/UnoOS/releases) から、自分のパソコン用のファイルをダウンロードして展開します（最初の公開版は準備中です）。
+1. [Releases](https://github.com/physics11688/UnoOS/releases) から、自分のパソコン用のファイルをダウンロードして展開します。
 2. **UnoOS** を開き、ボードをUSBでつなぎます。画面の上の **ボード** で、つないだボードの名前を選びます。初めて使うPicoは、**BOOTSEL** ボタンを押したままつなぎます。
 3. **⚡ 書き込み・Wi-Fi** → **書き込む** を押します。最初の1回だけです。
 4. **▶ 実行** を押すと、プログラムが動きます。
