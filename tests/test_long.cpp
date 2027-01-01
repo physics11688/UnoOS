@@ -4,7 +4,9 @@
 #include <cassert>
 #include <iostream>
 #include <map>
+#include <algorithm>
 #include <random>
+#include <vector>
 #include <string>
 FakeSerial Serial,Serial1;FakeWifi WiFi;FakeWire Wire;FakeSPI SPI;
 extern "C" void* _sbrk(int){return nullptr;}
@@ -47,9 +49,9 @@ int main(){
    string many;for(int i=0;i<499;i++)many+="a=1\n";has(paste(many+"print(a)\n",":end"),"1\r\n[RESULT 0123abcd OK]");
    has(paste(many+"a=2\nprint(a)\n",":end"),"(line 501): maximum 500 nonempty lines");
    // Text and line table share 2048 bytes: 4 n + 8 of text, then 4 (n + 1) of table
-   // still fit for n = 254, with the final zero. Only the next line needs the Flash.
+   // still fit for n = 254, with the final zero. Longer ones are mostly lines of the program before.
    for(int n:{95,150,253,254,255,256}){string few;for(int i=0;i<n;i++)few+="a=1\n";before=erasures();
-    has(paste(few+"print(a)\n",":end"),"1\r\n[RESULT 0123abcd OK]");assert((erasures()>before)==(((4*n+9+4)&~3)+4*(n+1)>2048));
+    has(paste(few+"print(a)\n",":end"),"1\r\n[RESULT 0123abcd OK]");assert(erasures()==before);
     has(paste(few+"\nprint(b)\n",":end"),"(line "+to_string(n+2)+"): unknown name");}
    // Few long lines, up to the end of the workspace.
    for(int size=1800;size<=2047;size++){string s="a=5\n";while(size-9-s.size()>190)s+="#"+string(98,'x')+"\n";s+="#"+string(size-9-s.size()-2,'y')+"\nprint(a)\n";assert(int(s.size())==size);
@@ -60,6 +62,58 @@ int main(){
    send(":quit\rpython\r");has(paste(s+"print(v39)\n",":end"),"46\r\n[RESULT 0123abcd OK]");has(paste(s+"w = 1\n",":end"),"variable table full");}
   // Settings stay small, and a refused one changes nothing.
   has(paste("room\nsecret\n",":wifi"),"SAVED]");has(paste(p300,":wifi"),"ERROR]");has(paste("print(1)\n",":end"),"1\r\n");
+  // Changing lines costs no write: each version differs a little from the one in the Flash.
+  {std::mt19937 rnd(3);auto lines=[](const string& s){std::vector<string> v;for(size_t a=0;a<s.size();){size_t b=s.find('\n',a)+1;v.push_back(s.substr(a,b-a));a=b;}return v;};
+   auto join=[](const std::vector<string>& v){string s;for(auto& l:v)s+=l;return s;};
+   send(":quit\rpython\r");has(paste(p300,":end"),"OK]");std::vector<string> v=lines(p300);before=erasures();
+   // The same lines again and again, one more each time.
+   for(int i=0;i<25;i++){v=lines(p300);int want=total(300);for(int k=0;k<=i;k++){size_t at=20+k*10;if(v[at].find("total +=")==0){want+=1000-(v[at][9]-'0');v[at]="total += 1000\n";}}
+    has(paste(join(v),":end"),"total "+to_string(want)+"\r\n[RESULT 0123abcd OK]");}
+   assert(erasures()==before);
+   // An error shows its real line, whether that is in the Flash or in RAM.
+   v=lines(p300);v.insert(v.begin()+5,"\n");v[100]="print(nope) # RAM\n";has(paste(join(v),":end"),"(line 101): unknown name");has(Serial.tx,"  > print(nope) # RAM\r\n");
+   v=lines(p300);v[1]="total = ''\n";has(paste(join(v),":end"),"(line 3): ");has(Serial.tx,"  > total += 2  # step 2\r\n");
+   // A function moved to the end, lines swapped, doubled and removed.
+   v=lines(p300);std::rotate(v.begin()+10,v.begin()+14,v.end()-1);has(paste(join(v),":end"),"total "+to_string(total(300))+"\r\n[");
+   assert(erasures()==before);
+   // Saving writes, once; running the saved text again does not.
+   v=lines(p300);v[20]="# changed\n";has(paste(join(v),":save"),"SAVED]");assert(erasures()>before);before=erasures();
+   has(paste(join(v),":end"),"OK]");has(paste(join(v),":save"),"SAVED]");assert(erasures()==before);
+   send(":quit\r");assert(cat("/home/main.py")==join(v));
+   // Also after a start, compared with the saved one.
+   reboot();send("0\r");send("python\r");v[30]="print('あ')\n";has(paste(join(v),":end"),"あ\r\n");assert(erasures()==before);
+   // Random changes, as somebody writes: the result must always be that of the whole text.
+   int runs=0,sum=0;v=lines(p300);const int all=erasures();
+   for(int i=0;i<1500;i++){
+    switch(rnd()%8){
+     case 0:v.insert(v.begin()+2+rnd()%(v.size()-3),rnd()%2?"\n":"#\n");break;
+     case 1:if(v.size()>40){size_t at=2+rnd()%(v.size()-3);v.erase(v.begin()+at);}break;
+     case 2:{size_t at=2+rnd()%(v.size()-3);v.insert(v.begin()+at,v[2+rnd()%(v.size()-3)]);break;}
+     case 3:{size_t a=2+rnd()%(v.size()-3),n=rnd()%30;if(a+n<v.size()-1){std::vector<string> part(v.begin()+a,v.begin()+a+n);v.erase(v.begin()+a,v.begin()+a+n);size_t b=2+rnd()%(v.size()-3);v.insert(v.begin()+b,part.begin(),part.end());}break;}
+     default:v[2+rnd()%(v.size()-3)]="total += "+to_string(rnd()%1000)+(rnd()%2?"\n":" # "+to_string(rnd()%1000)+"\n");}
+    if(v.size()>420)v.resize(300),v.back()="print('total', total)\n";
+    if(i%150==149)v=lines(program(40+rnd()%440,"total"));
+    // Compared with a plain calculation: only the sums count, functions are left out.
+    std::vector<string> w;int want=0;for(auto& l:v)if(l[0]!=' '&&l[0]!='d')w.push_back(l);for(auto& l:w)if(l.find("total += ")==0)want+=std::stoi(l.substr(9));
+    int code=0;for(auto& l:w)code+=l[0]!='#'&&l[0]!='\n';if(code>500)continue;
+    before=erasures();const string out=paste(join(w),":end");if(out.find("AGAIN]")!=string::npos)paste(join(w),":end");
+    has(Serial.tx,"total "+to_string(want)+"\r\n[RESULT 0123abcd OK]");runs++;sum+=erasures()>before;
+    if(i%37==0){has(paste(join(w)+"print(nope)\n",":end"),"(line "+to_string(w.size()+1)+"): unknown name");}
+    if(i%101==0){if(paste(join(w),":save").find("SAVED]")!=string::npos){send(":quit\r");assert(cat("/home/main.py")==join(w));send("python\r");}}
+   }
+   std::cout<<runs<<" edited programs: "<<sum<<" wrote to the Flash; "<<erasures()-all<<" blocks erased, with saving\n";assert(sum*40<runs);send(":quit\rpython\r");}
+  // Two programs fill the area. A third made from the second has no room beside it:
+  // the board asks for the text once more and then writes over the second.
+  {auto big=[](const string& c,int changed){string s;for(int i=0;i<160;i++)s+="# "+to_string(i)+string(90,i<changed?'!':c[0])+"\n";return s+"print('"+c+"')\n";};
+   has(paste(big("a",0),":save"),"SAVED]");has(paste(big("b",0),":end"),"b\r\n[RESULT 0123abcd OK]");has(paste(big("b",3),":end"),"b\r\n[RESULT 0123abcd OK]");
+   has(paste(big("b",60),":end"),"[RESULT 0123abcd AGAIN]");lacks(Serial.tx,"b\r\n[");has(paste(big("b",60),":end"),"b\r\n[RESULT 0123abcd OK]");
+   has(paste(big("b",120),":save"),"[RESULT 0123abcd AGAIN]");has(paste(big("b",120),":save"),"SAVED]");
+   send(":quit\r");assert(cat("/home/main.py")==big("b",120));send("rm /home/main.py\r");send("python\r");}
+  // Large programs: a new version can always be saved beside the old one.
+  send(":quit\rpython\r");
+  for(int i=0;i<60;i++){string s="# "+to_string(i)+"\n";const int want=6000+(i*3571)%10000;while(int(s.size())<want)s+="# "+to_string(i*977+s.size())+" "+string(80,'a'+i%26)+"\n";s+="print("+to_string(i)+")\n";
+   string out=paste(s,i%3?":save":":end");if(out.find("AGAIN]")!=string::npos)out=paste(s,i%3?":save":":end");has(out,i%3?"SAVED]":to_string(i)+"\r\n[RESULT 0123abcd OK]");}
+  send(":quit\r");send("rm /home/main.py\r");send("python\r");
   // Saved, listed, started at power-on.
   has(paste(p300,":save"),"SAVED]");send(":quit\r");
   assert(cat("/home/main.py")==p300);assert(cat("/home/wifi.txt")=="room\nsecret\n");
@@ -71,11 +125,12 @@ int main(){
   assert(cat("/home/b.py")==p300&&cat("/home/c.py")==p300);send("rm /home/c.py\r");reboot();send("0\r");assert(cat("/home/b.py")==p300);
   has(send("python /home/b.py\r"),"total "+to_string(total(300)));
   has(send("echo x >> /home/b.py\r"),"capacity");assert(cat("/home/b.py")==p300);
-  // Many changed versions spread over the free blocks and leave the saved one alone.
+  // Entirely different versions spread over the free blocks and leave the saved one alone.
+  auto other=[](int i){string t="# "+to_string(i)+"\nn = 0\n";for(int k=0;k<290;k++)t+="n += "+to_string(k%9)+"  # "+to_string(i*1000+k)+" step\n";return t+"print('n', n)\n";};
   memset(ProgramFlash::erased,0,sizeof(ProgramFlash::erased));send("python\r");
-  for(int i=0;i<120;i++)has(paste(program(300,"n"+to_string(i)),":end"),"n"+to_string(i)+" "+to_string(total(300)));
+  for(int i=0;i<120;i++)has(paste(other(i),":end"),"n 1153\r\n[RESULT 0123abcd OK]");
   int most=0,used=0;for(int k:ProgramFlash::erased){if(k>most)most=k;used+=k>0;}
-  std::cout<<"120 changed programs of "<<p300.size()<<" bytes: at most "<<most<<" erasures of a block, "<<used<<" blocks\n";assert(used>=8&&most<=60); // a saved program may split the free blocks into two places
+  std::cout<<"120 different programs of "<<other(99).size()<<" bytes: at most "<<most<<" erasures of a block, "<<used<<" blocks\n";assert(used>=8&&most<=60); // a saved program may split the free blocks into two places
   send(":quit\r");assert(cat("/home/b.py")==p300);
   // The Flash fails at any step: an error, and the saved program survives.
   send("rm /home/b.py\r");send("python\r");has(paste(p300,":save"),"SAVED]");

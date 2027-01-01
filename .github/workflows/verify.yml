@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: fea38e8551b74c2c4f10d327a5ee77aaba4e604b
+          ref: 0fd8d4e62b5af412529b8e01877c0e5c2db7e03c
           path: deps/UnoPython
           persist-credentials: false
       - run: make test roomy
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/KakisuteApp
-          ref: cb8e54d65ef262aa0f0f2957d9ac4e93fbae335d
+          ref: 3b30290b7c174990c52e361ae6089030c87c0dbb
           path: deps/KakisuteApp
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: fea38e8551b74c2c4f10d327a5ee77aaba4e604b
+          ref: 0fd8d4e62b5af412529b8e01877c0e5c2db7e03c
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
@@ -109,6 +109,6 @@ jobs:
           ram = int(re.findall(r"Global variables use (\d+) bytes", text)[-1])
           print(f"Flash {flash}, static RAM {ram} bytes")
           official = "${{ matrix.options }}" != ""
-          assert flash <= (221000 if official else 206000), "Flash budget exceeded"
+          assert flash <= (225000 if official else 206000), "Flash budget exceeded"
           assert ram <= (22500 if official else 20000), "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE

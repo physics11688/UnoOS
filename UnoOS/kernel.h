@@ -149,13 +149,14 @@ class Kernel : private RuntimeHost {
 #endif
 #if !UNOOS_FILES
   // last: block of the newest complete upload, 0 for none; next: where to look for room.
-  struct Upload {uint16_t size=0,lastSize=0,length=0;uint8_t first=0,last=0,next=0;bool same=false;} upload;
+  struct Upload {uint16_t size=0,lastSize=0,length=0;uint8_t first=0,last=0,next=0;bool same=false;uint32_t keep=0;} upload;
   bool damaged=false; // a long program was lost, e.g. overwritten by a larger firmware
   bool isLong(int) const; bool longFits(size_t,size_t) const; const char* longText(int) const;
   uint32_t blocksInUse() const; bool areaWrite(size_t,const char*,size_t);
-  FileResult longMove(size_t); FileResult longWrite(const char*,size_t);
+  FileResult longMove(size_t); FileResult longCopy(size_t); FileResult longAside(); FileResult longWrite(const char*,size_t);
   size_t longCapacity() const override; void longBegin() override; FileResult longAdd(const char*,size_t) override;
   FileResult longEnd(const char*,size_t,const char*&,size_t&) override; FileResult longSave(const char*) override;
+  bool longBase(const char*&,size_t&) override; void longKeep(bool) override; bool longForget() override;
   size_t storedBytes(int) const; uint32_t areaSum(size_t,size_t) const;
 #else
   bool isLong(int) const {return false;} const char* longText(int) const {return nullptr;}

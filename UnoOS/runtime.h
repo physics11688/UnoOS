@@ -28,6 +28,12 @@ struct RuntimeHost {
   virtual FileResult longAdd(const char*, size_t){return FileResult::TooLarge;}
   virtual FileResult longEnd(const char*, size_t, const char*&, size_t&){return FileResult::TooLarge;}
   virtual FileResult longSave(const char*){return FileResult::TooLarge;}
+  // The newest complete long program, or a saved one. Only what differs from it has
+  // to be held in RAM. longKeep() protects it while another is made from it.
+  virtual bool longBase(const char*&, size_t&){return false;}
+  virtual void longKeep(bool){}
+  // Give it up. True if that makes room.
+  virtual bool longForget(){return false;}
   virtual void print(const char*)=0;
   virtual uint32_t millis()=0;
 protected:

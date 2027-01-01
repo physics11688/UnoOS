@@ -26,6 +26,25 @@ void Kernel::longBegin(){
  // Sending the same program again costs no write: compare it with the last one.
  upload.same=upload.last!=0;upload.first=upload.last;upload.size=0;
 }
+bool Kernel::longBase(const char*& text,size_t& length){
+ if(!runtimeActive||!longCapacity())return false;
+ if(!upload.last){
+  // After a start: what was saved is most likely what is worked on.
+  int p,i=-1;char b[NameBytes];if(parentOf("/home/main.py",p,b))i=child(p,b);
+  if(i<0||!isLong(i))for(i=1;i<Nodes&&!isLong(i);)i++;
+  if(i>=Nodes)return false;
+  upload.last=uint8_t(nodes[i].offset&(AreaBlocks-1));upload.length=nodes[i].length;
+  upload.lastSize=uint16_t((upload.length/LongUnit+1)*LongUnit);
+ }
+ text=h.area(upload.last*AreaBlock);length=upload.length;return true;
+}
+void Kernel::longKeep(bool on){
+ upload.keep=0;
+ if(on&&upload.last)for(size_t b=upload.last,n=blocksOf(upload.lastSize);n--;b++)upload.keep|=1u<<b;
+}
+bool Kernel::longForget(){
+ const bool room=(upload.keep&~blocksInUse())!=0;upload.keep=0;upload.last=0;return room;
+}
 bool Kernel::areaWrite(size_t at,const char* p,size_t n){
  while(n){
   if(at%AreaBlock==0&&!h.areaErase(int(at)))return false;
@@ -39,7 +58,7 @@ bool Kernel::areaWrite(size_t at,const char* p,size_t n){
 // program starts behind the previous one, which spreads the wear of the Flash.
 FileResult Kernel::longMove(size_t n){
  const size_t kept=blocksOf(upload.size),need=blocksOf(upload.size+n),from=upload.first;
- const uint32_t taken=blocksInUse();const size_t low=size_t(h.areaFirst());
+ const uint32_t taken=blocksInUse()|upload.keep;const size_t low=size_t(h.areaFirst());
  size_t to=AreaBlocks;
  if(!upload.next)upload.next=uint8_t(low+h.now()%(AreaBlocks-low)); // not the same place after every start
  for(size_t k=0;k<AreaBlocks-low&&to==AreaBlocks;k++){
@@ -49,13 +68,31 @@ FileResult Kernel::longMove(size_t n){
   bool free=true;for(size_t b=s;b<s+need;b++)if(taken>>b&1)free=false;
   if(free)to=s;
  }
- if(to==AreaBlocks)return FileResult::NoSpace;
+ return to==AreaBlocks?FileResult::NoSpace:longCopy(to);
+}
+// Move the text so far. The places may overlap: its last block goes first if it
+// moves up, its first one if it moves down.
+FileResult Kernel::longCopy(size_t to){
+ const size_t from=upload.first,blocks=blocksOf(upload.size);
  char part[64];upload.last=0;
- for(size_t at=0;at<upload.size;at+=sizeof(part)){
-  memcpy(part,h.area(int(from*AreaBlock+at)),sizeof(part));
-  if(!areaWrite(to*AreaBlock+at,part,sizeof(part)))return FileResult::IoError;
+ for(size_t k=0;k<blocks;k++){
+  const size_t b=to>from?blocks-1-k:k;
+  for(size_t at=b*AreaBlock;at<(b+1)*AreaBlock&&at<upload.size;at+=sizeof(part)){
+   memcpy(part,h.area(int(from*AreaBlock+at)),sizeof(part));
+   if(!areaWrite(to*AreaBlock+at,part,sizeof(part)))return FileResult::IoError;
+  }
  }
  upload.first=uint8_t(to);upload.same=false;return FileResult::Ok;
+}
+// A large program in the middle would leave no room for its next version on either
+// side, so it goes to an end of the area.
+FileResult Kernel::longAside(){
+ const size_t n=blocksOf(upload.size),low=size_t(h.areaFirst()),high=AreaBlocks-n;
+ if(upload.same||3*n<=AreaBlocks-low||upload.first==low||upload.first==high)return FileResult::Ok;
+ const uint32_t taken=blocksInUse(),mask=(1u<<n)-1;
+ if(!(taken&mask<<low))return longCopy(low);
+ if(!(taken&mask<<high))return longCopy(high);
+ return FileResult::Ok;
 }
 FileResult Kernel::longAdd(const char* p,size_t n){
  if(!runtimeActive)return FileResult::Busy;
@@ -67,7 +104,7 @@ FileResult Kernel::longWrite(const char* p,size_t n){
  if(upload.same&&upload.size+n<=blocksOf(upload.lastSize)*AreaBlock&&!memcmp(h.area(upload.first*AreaBlock+upload.size),p,n)){upload.size+=uint16_t(n);return FileResult::Ok;}
  const size_t end=upload.first+blocksOf(upload.size+n);
  bool move=upload.same||!upload.size||end>size_t(AreaBlocks);
- if(!move){const uint32_t taken=blocksInUse();for(size_t b=upload.first;b<end;b++)if(taken>>b&1)move=true;}
+ if(!move){const uint32_t taken=blocksInUse()|upload.keep;for(size_t b=upload.first;b<end;b++)if(taken>>b&1)move=true;}
  if(move){FileResult r=longMove(n);if(r!=FileResult::Ok)return r;}
  upload.last=0;
  if(!areaWrite(upload.first*AreaBlock+upload.size,p,n))return FileResult::IoError;
@@ -80,7 +117,8 @@ FileResult Kernel::longEnd(const char* p,size_t n,const char*& text,size_t& leng
  if(total>=size_t(LongBytes))return FileResult::TooLarge;
  // The rest is filled with NUL bytes, at least one.
  char rest[LongUnit]{};memcpy(rest,p+whole,n-whole);
- FileResult r=longWrite(rest,sizeof(rest));if(r!=FileResult::Ok)return r;
+ FileResult r=longWrite(rest,sizeof(rest));if(r==FileResult::Ok)r=longAside();
+ if(r!=FileResult::Ok)return r;
  upload.last=upload.first;upload.lastSize=upload.size;upload.length=uint16_t(total);
  upload.next=uint8_t(upload.first+blocksOf(upload.size));
  text=h.area(upload.first*AreaBlock);length=total;return FileResult::Ok;
