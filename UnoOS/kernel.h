@@ -195,7 +195,7 @@ class Kernel : private RuntimeHost {
   bool editReplace(size_t,size_t,const char*,size_t,size_t,char prefix=0,bool coalesce=false);
   bool editRecord(size_t,size_t,const char*,size_t,size_t,char,bool); void editDirty(); void editMark(size_t,size_t,const char*,size_t,char=0); void editUndo(bool); void editFind(); void editReset();
   size_t editStart(size_t) const; size_t editEnd(size_t) const;
-  void execute(char*); void command(int,char**); void prompt();
+  void execute(char*); void command(int,char**,int commandId=-1); void prompt();
 public:
 #ifdef UNOOS_VM_SCRATCH
   static constexpr size_t ScratchBytes=LineBytes+PathBytes+UndoBytes;
