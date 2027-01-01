@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: ca47e4b12f1779f411d3aa64f605d00669cee660
+          ref: b1be904f16a93b1849b639e0e078c8899a81c819
           path: deps/UnoPython
           persist-credentials: false
       - run: python3 tools/pack_ui.py --check && python3 tests/check_ui.py
@@ -32,9 +32,11 @@ jobs:
           g++ -std=c++17 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer -DUNOOS_PROGRAM_FLASH='"../../tests/flash_fake.h"' -DUNOPYTHON_RADIO=0 -DUNOPYTHON_SMALL_MATH=1 -I. -I"$tests/stubs" Uno*.cpp PackedErrors.cpp kernel.cpp runtime.cpp editor.cpp learning.cpp files.cpp programs.cpp boardtest.cc -o packedboard
           UBSAN_OPTIONS=halt_on_error=1 ./packedboard
           sed 's|../integration/UnoOSPython.ino|UnoOSPython.ino|' ../../tests/test_long.cpp > longtest.cc
-          for test in boardtest longtest; do
-            g++ -std=c++17 -O1 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer -DUNOOS_PROGRAM_FLASH='"../../tests/flash_fake.h"' -DUNOPYTHON_SHARED_POOLS=1 -DUNOPYTHON_RADIO=0 -DUNOPYTHON_SMALL_MATH=1 -I. -I"$tests/stubs" Uno*.cpp PackedErrors.cpp kernel.cpp runtime.cpp editor.cpp learning.cpp files.cpp programs.cpp "$test.cc" -o lowram
-            UBSAN_OPTIONS=halt_on_error=1 ./lowram
+          for tiny in 0 1; do
+            for test in boardtest longtest; do
+              g++ -std=c++17 -O1 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer -DUNOOS_PROGRAM_FLASH='"../../tests/flash_fake.h"' -DUNOPYTHON_SHARED_POOLS=1 -DUNOPYTHON_TINY_RAM="$tiny" -DUNOPYTHON_RADIO=0 -DUNOPYTHON_SMALL_MATH=1 -I. -I"$tests/stubs" Uno*.cpp PackedErrors.cpp kernel.cpp runtime.cpp editor.cpp learning.cpp files.cpp programs.cpp "$test.cc" -o lowram
+              UBSAN_OPTIONS=halt_on_error=1 ./lowram
+            done
           done
       - run: make test roomy
       - run: make sanitize
@@ -102,6 +104,8 @@ jobs:
             options: --official-radio
           - os: ubuntu-latest
             options: --low-ram
+          - os: ubuntu-latest
+            options: --tiny-ram
     steps:
       - uses: actions/checkout@v4
         with:
@@ -109,7 +113,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: ca47e4b12f1779f411d3aa64f605d00669cee660
+          ref: b1be904f16a93b1849b639e0e078c8899a81c819
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
@@ -137,6 +141,8 @@ jobs:
               flash_limit, ram_limit = 175 * 1024, 15 * 1024
           if "${{ matrix.options }}" == "--low-ram":
               ram_limit = 14 * 1024
+          if "${{ matrix.options }}" == "--tiny-ram":
+              ram_limit = 13107  # strictly below 40% of 32768
           assert flash <= flash_limit, "Flash budget exceeded"
           assert ram <= ram_limit, "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE
