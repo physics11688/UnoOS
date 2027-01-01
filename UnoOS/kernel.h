@@ -151,6 +151,9 @@ class Kernel : private RuntimeHost {
   void editStatus(const char*);
   void editEmit(size_t,size_t);
   const char* editLabel() const;
+#ifdef UNOOS_PACKED_ERRORS
+  void packedError(uint16_t);
+#endif
   void out(const char*); void fmt(const char*,...); void error(const char*);
   int child(int,const char*) const; int resolve(const char*) const;
   bool parentOf(const char*,int&,char*) const; int create(int,const char*,bool);

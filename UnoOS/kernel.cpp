@@ -6,6 +6,14 @@
 #include <stdarg.h>
 #include <ctype.h>
 #include <errno.h>
+#ifdef UNOOS_PACKED_ERRORS
+extern const signed char unoMessages[];
+const char* unoExplain(const char*,char (&)[80]);
+void uno::Kernel::packedError(uint16_t offset){
+ char text[80];
+ error(unoExplain(reinterpret_cast<const char*>(unoMessages)+offset,text));
+}
+#endif
 namespace uno {
 static bool number(const char* s,long lo,long hi,long& n) {
   if(!s||!*s) return false;

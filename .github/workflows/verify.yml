@@ -25,6 +25,9 @@ jobs:
           sed 's/\.error()/\.error(decoded)/g; /int main/i char decoded[80];' "$tests/test_vm.cpp" > vmtest.cpp
           g++ -std=c++17 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer -DUNOPYTHON_RADIO=2 -DUNOPYTHON_SMALL_MATH=1 Uno*.cpp PackedErrors.cpp vmtest.cpp -o packedvm
           UBSAN_OPTIONS=halt_on_error=1 ./packedvm
+          sed 's|../integration/UnoOSPython.ino|UnoOSPython.ino|' ../../tests/test_integrated.cpp > boardtest.cc
+          g++ -std=c++17 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer -DUNOOS_PROGRAM_FLASH='"../../tests/flash_fake.h"' -DUNOPYTHON_RADIO=0 -DUNOPYTHON_SMALL_MATH=1 -I. -I"$tests/stubs" Uno*.cpp PackedErrors.cpp kernel.cpp runtime.cpp editor.cpp learning.cpp files.cpp programs.cpp boardtest.cc -o packedboard
+          UBSAN_OPTIONS=halt_on_error=1 ./packedboard
       - run: make test roomy
       - run: make sanitize
       - run: make test-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
@@ -121,7 +124,7 @@ jobs:
           official = "${{ matrix.options }}" != ""
           flash_limit, ram_limit = (225000, 22500) if official else (206000, 20000)
           if not official and "${{ runner.os }}" == "Linux":
-              flash_limit, ram_limit = 180 * 1024, 16 * 1024
+              flash_limit, ram_limit = 175 * 1024, 15 * 1024
           assert flash <= flash_limit, "Flash budget exceeded"
           assert ram <= ram_limit, "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE
