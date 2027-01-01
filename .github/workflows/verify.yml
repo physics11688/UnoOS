@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/KakisuteApp
-          ref: 3b30290b7c174990c52e361ae6089030c87c0dbb
+          ref: a7aedbb3fc4766ed03e5e8fa352416d5b134e146
           path: deps/KakisuteApp
           persist-credentials: false
       - uses: actions/setup-go@v5
