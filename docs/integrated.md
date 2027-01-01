@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 5371cc24450f2a4e7c8ad41e63c41b53ae8d2918
+git -C ../UnoPython checkout 623aa83ba25c531de73acf9673ad45b830dd1ece
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -83,6 +83,8 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 - `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
 
 ## 軽量化の実験版（research/r4-footprint）
+
+整数の加減乗算を Cortex-M4 のインラインアセンブラで試すには、ビルド時に `--thumb-math` を追加します。標準設定では C++ のままです。速度は実機未測定です。
 
 標準ビルドでは、UnoPython のサーボ上限に合わせて内部テーブルを4個分にします。Storage の診断用バッファは128バイトです。低レベルの診断行は127バイトを超えると末尾が省略されます。保存ファイルや Python の出力の上限は変わりません。変更はビルド専用のツールチェーンに限ります。
 
