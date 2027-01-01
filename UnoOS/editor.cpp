@@ -349,7 +349,10 @@ void Kernel::editInput(char c){
   unsigned char u=c;
   auto done=[&](const char* status){ed.pasting=ed.typing=false;ed.cr=false;shellEsc=shellSeqLen=0;shellUtf.reset();editDraw(status);};
   if(c==3){done("Paste cancelled");return;}
-  if(c==27){if(shellUtf.have)ed.pasteStopped=true;shellEsc=1;shellSeqLen=0;shellUtf.reset();return;}
+  // Interactive input may recover at the next starter. For pasted code,
+  // swallowing a partial character could silently change an identifier.
+  if(shellUtf.have&&(u&0xc0)!=0x80)ed.pasteStopped=true;
+  if(c==27){shellEsc=1;shellSeqLen=0;shellUtf.reset();return;}
   if(shellEsc==1){shellEsc=c=='['?2:0;return;}
   if(shellEsc==2){
    if(u>=0x40&&u<=0x7e){shellSeq[shellSeqLen]=0;shellEsc=0;if(c=='~'&&!strcmp(shellSeq,"201"))done(ed.pasteStopped?"Paste stopped; capacity or invalid input":"Paste complete");}

@@ -144,7 +144,7 @@ class Kernel : private RuntimeHost {
     int8_t node=-1; uint8_t depth=0, stopKey=0; bool active=false, waiting=false, lesson=false;
   } script;
   void startScript(const char*,bool=false); void scriptTick();
-  void stopScript(const char*); bool scriptAllowed(const char*,bool);
+  void stopScript(const char*);
   void scriptControl(int,char**); bool scriptDirective(char*); bool scriptValue(const char*,int32_t&); bool scriptAssign(const char*,int32_t); bool scriptExpand(int,char**);
   uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
   void out(const char*); void fmt(const char*,...); void error(const char*);

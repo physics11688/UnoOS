@@ -245,13 +245,6 @@ void Kernel::stopScript(const char* status){
  if(menuPage)showMenu();
  prompt();
 }
-bool Kernel::scriptAllowed(const char* c,bool red){
- if(!red){
-  const char* allowed[]={"echo","gpio","adc","pwm","sleep","cat","ls","pwd","uptime","wc","grep","head","tail","ps","df","free"};
-  for(auto name:allowed)if(eq(c,name))return true;
- }
- error("script: unsupported command or redirection");return false;
-}
 bool Kernel::scriptValue(const char* text,int32_t& value){
  if(*text=='$'||identifier(text)){
   if(*text=='$')text++;

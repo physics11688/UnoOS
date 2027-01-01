@@ -11,28 +11,29 @@ static bool number(const char* s,long lo,long hi,long& n) {
   char* e; errno=0; n=strtol(s,&e,10); return !errno&&!*e&&n>=lo&&n<=hi;
 }
 static bool eq(const char*a,const char*b){return strcmp(a,b)==0;}
-// Keep completion order, argument bounds and redirection permissions together.
+// Keep completion order, argument bounds and permissions together.
 // Zero bounds leave validation to commands with their own usage messages.
+enum { Redirect=1, ScriptOK=2, Both=Redirect|ScriptOK };
 #define SHELL_COMMANDS(X) \
  X(menu,1,1,0) X(guide,1,1,0) X(sh,2,2,0) X(python,1,2,0) \
- X(help,1,2,1) X(uname,1,2,1) X(uptime,1,1,1) X(pwd,1,1,1) \
- X(ls,1,2,1) X(cd,1,2,0) X(cat,2,2,1) X(echo,0,0,1) \
+ X(help,1,2,Redirect) X(uname,1,2,Redirect) X(uptime,1,1,Both) X(pwd,1,1,Both) \
+ X(ls,1,2,Both) X(cd,1,2,0) X(cat,2,2,Both) X(echo,0,0,Both) \
  X(mkdir,2,2,0) X(touch,2,2,0) X(rm,2,2,0) X(cp,3,3,0) \
- X(mv,3,3,0) X(grep,0,0,1) X(wc,2,2,1) X(head,0,0,1) \
- X(tail,0,0,1) X(history,1,1,1) X(micro,2,2,0) X(nano,2,2,0) \
- X(ps,1,1,1) X(spawn,0,0,0) X(kill,2,2,0) X(free,1,1,1) \
- X(df,1,1,1) X(gpio,2,3,1) X(adc,2,2,1) X(pwm,3,3,0) \
+ X(mv,3,3,0) X(grep,0,0,Both) X(wc,2,2,Both) X(head,0,0,Both) \
+ X(tail,0,0,Both) X(history,1,1,Redirect) X(micro,2,2,0) X(nano,2,2,0) \
+ X(ps,1,1,Both) X(spawn,0,0,0) X(kill,2,2,0) X(free,1,1,Both) \
+ X(df,1,1,Both) X(gpio,2,3,Both) X(adc,2,2,Both) X(pwm,3,3,ScriptOK) \
  X(save,1,1,0) X(load,1,1,0) X(format,0,0,0) X(reboot,1,1,0) \
- X(clear,1,1,0) X(sleep,0,0,0) X(repeat,0,0,0) X(end,0,0,0) \
+ X(clear,1,1,0) X(sleep,0,0,ScriptOK) X(repeat,0,0,0) X(end,0,0,0) \
  X(let,0,0,0) X(if,0,0,0) X(else,0,0,0) X(endif,0,0,0)
-#define COMMAND_ID(name,lo,hi,redirect) cmd_##name,
+#define COMMAND_ID(name,lo,hi,flags) cmd_##name,
 enum CommandId : uint8_t { SHELL_COMMANDS(COMMAND_ID) cmd_unknown };
 #undef COMMAND_ID
-#define COMMAND_NAME(name,lo,hi,redirect) #name "\0"
+#define COMMAND_NAME(name,lo,hi,flags) #name "\0"
 static const char commands[]=SHELL_COMMANDS(COMMAND_NAME);
 #undef COMMAND_NAME
-struct CommandSpec { uint8_t length,lo,hi,redirect; };
-#define COMMAND_SPEC(name,lo,hi,redirect) {sizeof(#name)-1,lo,hi,redirect},
+struct CommandSpec { uint8_t length,lo:2,hi:2,flags:2; };
+#define COMMAND_SPEC(name,lo,hi,flags) {sizeof(#name)-1,lo,hi,flags},
 static const CommandSpec specs[]={ SHELL_COMMANDS(COMMAND_SPEC) {0,0,0,0} };
 #undef COMMAND_SPEC
 #undef SHELL_COMMANDS
@@ -352,10 +353,16 @@ void Kernel::input(char c){
   if(c=='\r'||c=='\n'){bool stop=script.stopKey==1;script.stopKey=0;if(stop){stopScript("中断しました");sawCR=c=='\r';}return;}
   script.stopKey=c=='0'&&script.stopKey==0?1:2;return;
  }
- if(ed.active){if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=false;if(ed.simple){editLineInput(c);if(c=='\r'&&!ed.active)sawCR=true;}else editInput(c);return;}
+ if(ed.active){if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=false;if(ed.simple)editLineInput(c);else editInput(c);
+  // A CR that closes either editor still owns its following LF.
+  sawCR=c=='\r'&&!ed.active;return;}
  unsigned char u=c;if(u<32||u==127)shellUtf.reset();
  if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=c=='\r';
- if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(overflow)error("line too long");else {line[len]=0;if(menuPage==4)menuName(line);else {if(!menuSelect(line)){remember();execute(line);}}}len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(!ed.active&&!script.active&&!runtimeActive)prompt();return;}
+ if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(overflow)error("line too long");else {line[len]=0;if(menuPage==4)menuName(line);else {if(!menuSelect(line)){remember();execute(line);}}}
+  len=cursor=0;
+  // The running VM owns the shared line buffer until finishRuntime().
+  if(!runtimeActive)line[0]=0;
+  overflow=false;historyAt=HistoryBytes;if(!ed.active&&!script.active&&!runtimeActive)prompt();return;}
  if(c==3||c==21){shellEsc=0;len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(c==3){h.output("^C\r\n");if(menuPage==4){menuPage=3;showMenu();}prompt();}else shellDraw();return;}
  if(c==27){shellEsc=1;shellSeqLen=0;return;}
  auto erase=[&](size_t a,size_t b){if(a==b)return;memmove(line+a,line+b,len-b+1);len-=b-a;cursor=utf8::ceilBoundary(line,len,a);shellDraw();};
@@ -410,9 +417,15 @@ void Kernel::execute(char*s){
   if(delim=='>'){if(!redirect())return;}
   else if(strchr("<|&;",delim)){error("operator not supported");return;}
  }
- if(!argc){if(red)error("missing command");return;}if(red&&!pathBuf[0]){error("missing redirect target");return;}if(script.active&&(!scriptAllowed(argv[0],red)||!scriptExpand(argc,argv)))return;if(!script.active)menuPage=0;const auto id=findCommand(argv[0]);
+ if(!argc){if(red)error("missing command");return;}if(red&&!pathBuf[0]){error("missing redirect target");return;}
+ const auto id=findCommand(argv[0]);
+ const auto flags=specs[id].flags;
+ if(script.active){
+  if(red||!(flags&ScriptOK)){error("script: unsupported command or redirection");return;}
+  if(!scriptExpand(argc,argv))return;
+ }else menuPage=0;
  if(red){
- if(!specs[id].redirect||(id==cmd_gpio&&argc!=2)){error("command cannot be redirected");return;}captureOn=true;captured=0;work[0]=0;captureFull=false;}
+ if(!(flags&Redirect)||(id==cmd_gpio&&argc!=2)){error("command cannot be redirected");return;}captureOn=true;captured=0;work[0]=0;captureFull=false;}
  command(argc,argv,id);captureOn=false;if(red&&!commandError){if(captureFull)error("redirect output exceeds file capacity");else writeFile(pathBuf,work,append);}}
 void Kernel::command(int ac,char**av,int commandId){
  const auto id=commandId<0?findCommand(av[0]):CommandId(commandId);

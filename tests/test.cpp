@@ -74,6 +74,17 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  // micro: selection replacement, clipboard, undo/redo, search, autoindent, command mode.
  Fake mh;uno::Kernel m(mh);m.boot();auto mk=[&](const std::string& v){for(char c:v)m.input(c);};
  auto content=[&](const char* filename,const std::string& value){mh.text.clear();m.run(filename);assert(mh.text==value);};
+ // The LF in a CRLF quit belongs to the editor, not a second shell line.
+ mk("micro /home/crlf\r\n");mh.text.clear();mk("\x05quit\r\n");
+ assert(mh.text.find("root@uno:")!=std::string::npos);
+ assert(mh.text.find("root@uno:")==mh.text.rfind("root@uno:"));
+ // A missing continuation byte must not silently join two pieces of code.
+ for(const char* rest:{"B","\nB","\tB",u8"いB"}){
+  mk("micro /home/bad\r\n");mk("\x1b[200~A\xe3\x81");mk(rest);
+  mh.text.clear();mk("\x1b[201~");
+  assert(mh.text.find("Paste stopped")!=std::string::npos||mh.text.find(u8"停止しました")!=std::string::npos);
+  mk("\x13\x11");content("cat /home/bad","A");m.run("rm /home/bad");
+ }
  mk("micro /home/m\nabc def");mk("\x1b[1;2D\x1b[1;2D\x1b[1;2D");assert(mh.text.find("\x1b[7mdef")!=std::string::npos||mh.text.find("\x1b[7md")!=std::string::npos);
  mk("\x03\x18\x1a\x19\x16\x13\x11");content("cat /home/m","abc def");
  mk("micro /home/m\n\x01");mk("hello");mk("\x1a\x19\x13\x11");content("cat /home/m","hello");
