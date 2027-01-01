@@ -103,7 +103,11 @@ struct ConsoleHAL final : BoardHAL {
 static ConsoleHAL board;
 static UnoVM vm(pythonIO);
 static uno::UnoPythonRuntime python(vm);
+#ifdef UNOOS_VM_SCRATCH
+static uno::Kernel kernel(board,&python,vm.idleScratch<uno::Kernel::ScratchBytes>());
+#else
 static uno::Kernel kernel(board,&python);
+#endif
 
 bool PythonIO::wifiSaved(char (&name)[33],char (&password)[64]) {
   char text[104];size_t n=0;

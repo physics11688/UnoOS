@@ -161,18 +161,18 @@ bool Kernel::editRecord(size_t a,size_t b,const char* t,size_t n,size_t cursor,c
  // ends the group, and the fixed undo pool still bounds memory.
  if(coalesce&&ed.typing&&a==b&&ed.historySize&&ed.undoUsed+inserted<=UndoBytes){
   auto& last=ed.history[ed.historySize-1];
-  if(size_t(last.at)+last.inserted==a){copyInsert(ed.undo+ed.undoUsed,t,n,prefix);ed.undoUsed+=inserted;last.inserted+=inserted;last.after=cursor;return true;}
+  if(size_t(last.at)+last.inserted==a){copyInsert(undo+ed.undoUsed,t,n,prefix);ed.undoUsed+=inserted;last.inserted+=inserted;last.after=cursor;return true;}
  }
  size_t bytes=b-a+inserted;
  if(bytes>UndoBytes){ed.historySize=ed.historyIndex=0;ed.undoUsed=0;ed.undoLost=true;return false;}
  while(ed.historySize&&(ed.historySize==UndoSteps||ed.undoUsed+bytes>UndoBytes)){
   size_t drop=ed.history[0].removed+ed.history[0].inserted;
-  memmove(ed.undo,ed.undo+drop,ed.undoUsed-drop);ed.undoUsed-=drop;
+  memmove(undo,undo+drop,ed.undoUsed-drop);ed.undoUsed-=drop;
   for(unsigned i=1;i<ed.historySize;i++){ed.history[i-1]=ed.history[i];ed.history[i-1].offset-=drop;}
   --ed.historySize;--ed.historyIndex;
  }
  auto& h=ed.history[ed.historySize++];h.offset=ed.undoUsed;h.at=a;h.removed=b-a;h.inserted=inserted;h.before=ed.pos;h.after=cursor;
- memcpy(ed.undo+ed.undoUsed,work+a,b-a);copyInsert(ed.undo+ed.undoUsed+b-a,t,n,prefix);ed.undoUsed+=bytes;ed.historyIndex=ed.historySize;return true;
+ memcpy(undo+ed.undoUsed,work+a,b-a);copyInsert(undo+ed.undoUsed+b-a,t,n,prefix);ed.undoUsed+=bytes;ed.historyIndex=ed.historySize;return true;
 }
 // Most keystrokes change length or hash. Do not read Flash unless the
 // normalized size and RAM hash match; then verify exactly (no collision risk).
@@ -197,9 +197,9 @@ void Kernel::editUndo(bool redo){
  ed.typing=false;
  if((redo&&ed.historyIndex>=ed.historySize)||(!redo&&!ed.historyIndex)){editDraw(redo?"No more redo":ed.undoLost?"Undo limit reached; older edits unavailable":"No more undo");return;}
  auto& h=ed.history[redo?ed.historyIndex++:--ed.historyIndex];size_t a=h.at,old=redo?h.removed:h.inserted,n=redo?h.inserted:h.removed;
- editMark(a,a+old,ed.undo+h.offset+(redo?h.removed:0),n);
+ editMark(a,a+old,undo+h.offset+(redo?h.removed:0),n);
  bool clear=ed.size-old+n+1+ed.cutSize>FileBytes;if(clear)ed.cutSize=0;
- memmove(work+a+n,work+a+old,ed.size-a-old+1);memcpy(work+a,ed.undo+h.offset+(redo?h.removed:0),n);ed.size=ed.size-old+n;ed.pos=redo?h.after:h.before;ed.selecting=false;editDirty();editDraw(clear?(redo?"Redo; clipboard cleared to fit":"Undo; clipboard cleared to fit"):(redo?"Redo":"Undo"));
+ memmove(work+a+n,work+a+old,ed.size-a-old+1);memcpy(work+a,undo+h.offset+(redo?h.removed:0),n);ed.size=ed.size-old+n;ed.pos=redo?h.after:h.before;ed.selecting=false;editDirty();editDraw(clear?(redo?"Redo; clipboard cleared to fit":"Undo; clipboard cleared to fit"):(redo?"Redo":"Undo"));
 }
 bool Kernel::editReplace(size_t a,size_t b,const char* t,size_t n,size_t cursor,char prefix,bool coalesce){
  size_t inserted=n+(prefix?1:0);
@@ -338,7 +338,7 @@ void Kernel::editLineInput(char c){
  if(c==8||c==127){if(len){size_t p=utf8::prev(line,len,len),w=utf8::cells(line,p,len);len=p;line[len]=0;while(w--)h.output("\b \b");}return;}
  if(u<32)return;
  int r=shellUtf.feed(c);if(r!=1)return;
- size_t n=strlen(shellUtf.buf);if(len+n>=sizeof(line)){overflow=true;return;}
+ size_t n=strlen(shellUtf.buf);if(len+n>=LineBytes){overflow=true;return;}
  memcpy(line+len,shellUtf.buf,n+1);len+=n;h.output(shellUtf.buf);
 }
 void Kernel::editInput(char c){

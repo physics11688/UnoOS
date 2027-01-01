@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 56a3d254bbcf258bb41dd3ed271843569adc10c1
+          ref: a66b8e81fd6068db37a8be02e84db72c45ff2eb7
           path: deps/UnoPython
           persist-credentials: false
       - run: make test roomy
@@ -86,7 +86,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 56a3d254bbcf258bb41dd3ed271843569adc10c1
+          ref: a66b8e81fd6068db37a8be02e84db72c45ff2eb7
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
@@ -112,3 +112,13 @@ jobs:
           assert flash <= (225000 if official else 206000), "Flash budget exceeded"
           assert ram <= (22500 if official else 20000), "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE
+      - name: Report largest linked functions and static buffers
+        if: runner.os == 'Linux' && matrix.options == ''
+        run: |
+          nm=$(find deps/UnoPython/build -name arm-none-eabi-nm -type f | head -1)
+          elf=$(find build/firmware -name '*.elf' | head -1)
+          if [ -n "$nm" ] && [ -n "$elf" ]; then
+            "$nm" --size-sort -S -C -t d "$elf" > linked-symbols.txt
+            grep -E ' [BbDd] ' linked-symbols.txt | tail -35
+            grep -E ' [TtRr] ' linked-symbols.txt | tail -60
+          fi

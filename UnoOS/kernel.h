@@ -124,7 +124,15 @@ class Kernel : private RuntimeHost {
   Task tasks[Tasks]{};
   uint32_t started=0;
   uint8_t cwd=0, nextPid=2;
-  char line[LineBytes]{}, history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
+  // Shell and editor are inactive throughout a Python session. Only transient
+  // text goes here. History, filesystem and jobs must survive a session.
+  static constexpr size_t PathBytes=96;
+#ifdef UNOOS_VM_SCRATCH
+  char *const line, *const pathBuf, *const undo;
+#else
+  char line[LineBytes]{}, pathBuf[PathBytes]{}, undo[UndoBytes]{};
+#endif
+  char history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
   uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[12]{};
   bool overflow=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
   void shellDraw(); void remember(); void recall(bool); void complete();
@@ -138,7 +146,7 @@ class Kernel : private RuntimeHost {
   void startScript(const char*,bool=false); void scriptTick();
   void stopScript(const char*); bool scriptAllowed(const char*,bool);
   void scriptControl(int,char**); bool scriptDirective(char*); bool scriptValue(const char*,int32_t&); bool scriptAssign(const char*,int32_t); bool scriptExpand(int,char**);
-  char pathBuf[96]{}; uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
+  uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
   void out(const char*); void fmt(const char*,...); void error(const char*);
   int child(int,const char*) const; int resolve(const char*) const;
   bool parentOf(const char*,int&,char*) const; int create(int,const char*,bool);
@@ -177,7 +185,7 @@ class Kernel : private RuntimeHost {
     bool screenValid=false, screenSelection=false;
     uint16_t screenTop=0, screenLeft=0, dirtyFirst=0xffff, dirtyLast=0;
     uint16_t queryLen=0, cutSize=0, savedSize=0; uint32_t savedHash=0;
-    EditState history[UndoSteps]{}; char undo[UndoBytes]{};
+    EditState history[UndoSteps]{};
     uint16_t undoUsed=0; uint8_t historySize=0, historyIndex=0; int8_t savedNode=-1;
   } ed;
   char* clipboard(){return work+FileBytes-ed.cutSize;}
@@ -189,7 +197,13 @@ class Kernel : private RuntimeHost {
   size_t editStart(size_t) const; size_t editEnd(size_t) const;
   void execute(char*); void command(int,char**); void prompt();
 public:
+#ifdef UNOOS_VM_SCRATCH
+  static constexpr size_t ScratchBytes=LineBytes+PathBytes+UndoBytes;
+  Kernel(HAL& hal,LanguageRuntime* app,char* scratch):h(hal),runtime(app),
+    line(scratch),pathBuf(scratch+LineBytes),undo(scratch+LineBytes+PathBytes){}
+#else
   explicit Kernel(HAL& hal,LanguageRuntime* app=nullptr):h(hal),runtime(app){}
+#endif
   void boot(); void tick(); void input(char); void run(const char*);
   // Text files for the firmware's own settings, at any time.
   FileResult settings(const char* path,char* dst,size_t capacity,size_t& length){return loadText(path,dst,capacity,length);}

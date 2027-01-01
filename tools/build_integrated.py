@@ -37,6 +37,10 @@ def assemble(unopython, sketch=SKETCH):
             path.unlink()
     for path in files:
         shutil.copy2(path, sketch)
+    # Set the same layout in every translation unit of the assembled sketch.
+    header = sketch / "kernel.h"
+    if header.exists():
+        header.write_bytes(b"#define UNOOS_VM_SCRATCH 1\n" + header.read_bytes())
     return sketch
 
 

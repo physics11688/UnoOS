@@ -32,6 +32,18 @@ int main(){
   has(send("prinx\x7ft('\xe3\x81\x82')\r"),"prinx\b \bt('\xe3\x81\x82')\r\n\xe3\x81\x82\r\n");
   has(send("'\xe3\x81\x82\x7f"),"\b \b\b \b");has(send("z'\r"),"'z'");
   has(send("exit()\r"),"終了しました");
+  // Cross the editor/VM ownership boundary twice, overwriting the shared
+  // text, path and undo areas, with six live bytes objects.
+  for(int round=0;round<2;round++){
+    file("/home/reuse.py","print('hello')\n");
+    send("python\r");
+    for(char name='a';name<='f';name++)
+      has(send(std::string(1,name)+"=b'"+std::string(150,name)+"'\r"),">>> ");
+    has(send("print(len(a),len(f),a[0],f[149])\r"),"150 150 97 102");
+    send(":quit\r");
+    has(send("cat /home/reuse.py\r"),"print('hello')");
+    send("rm /home/reuse.py\r");
+  }
   // Transfer from a PC editor: runs without a flash write, reports by token.
   send("python\r");has(send(":help\r"),"UnoOS Python 1 |");has(send(":mem\r"),"VM pools (last run; not total RAM)");
   auto paste=[&](const std::string& text,const std::string& close){has(send(":paste\n"),"... ");send(text);return send(close+"\n");};
