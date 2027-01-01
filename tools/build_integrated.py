@@ -55,7 +55,7 @@ def main():
     if not args.assemble_only:
         # Later options win, so --output can still be overridden.
         command = [sys.executable, unopython / "tools/build.py", "--sketch", sketch,
-                   "--output", ROOT / "build/firmware", *rest]
+                   "--omit-unused-globals", "--output", ROOT / "build/firmware", *rest]
         sys.exit(subprocess.run([str(part) for part in command]).returncode)
 
 
