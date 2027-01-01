@@ -20,6 +20,9 @@ jobs:
         run: |
           python3 tools/build_integrated.py --unopython deps/UnoPython --assemble-only
           cd build/UnoOSPython
+          python3 ../../tests/check_diagnostics.py ../../deps/UnoPython > roundtrip.cc
+          g++ -std=c++17 -g -no-pie -fsanitize=address,undefined roundtrip.cc -o roundtrip
+          UBSAN_OPTIONS=halt_on_error=1 ./roundtrip
           tests=../../deps/UnoPython/tests
           sed 's|../UnoPython/UnoVM.h|UnoVM.h|' "$tests/mock_io.h" > mock_io.h
           sed 's/\.error()/\.error(decoded)/g; /int main/i char decoded[80];' "$tests/test_vm.cpp" > vmtest.cpp
