@@ -51,6 +51,17 @@ int main(){Fake h;uno::Kernel k(h);k.boot();
  cmd("ls /","etc/");cmd("mkdir /home/test");cmd("cd /home/test");cmd("pwd","/home/test");cmd("echo 'hello world' > a");cmd("echo second >> a");cmd("cat a","hello world\r\nsecond\r\n");cmd("cat a > b");cmd("cat b","hello world\r\nsecond");cmd("cat a/","error:");cmd("cd ..");cmd("rm test","directory not empty");cmd("rm /dev","protected");cmd("mkdir /proc/no","read-only");cmd("cat /proc/version","UnoOS");cmd("echo 1 >/dev/gpio13");assert(h.pins[13]==1);cmd("cat /dev/gpio13","1");cmd("cat /dev/adc0","100");cmd("echo 128 > /dev/pwm9");assert(h.pins[9]==128);cmd("spawn blink 13 100","[2]");assert(!h.pins[13]);h.clock+=100;k.tick();assert(h.pins[13]);cmd("spawn counter 50","[3]");h.clock+=50;k.tick();cmd("ps","counter");cmd("kill 2");assert(!h.pins[13]);cmd("kill 2","not found");cmd("save","saved");cmd("echo changed > /home/test/a");cmd("load","restored");cmd("cat /home/test/a","changed");uno::Kernel k2(h);h.text.clear();k2.boot();assert(h.text.find("snapshot restored")!=std::string::npos);k2.run("cat /home/test/a");assert(h.text.find("changed")!=std::string::npos);cmd("cat /home/test/a","changed");cmd("echo 'oops","unterminated");cmd("echo x >","missing redirect");cmd("echo x | cat","operator not supported");cmd("echo x > /proc/version","read-only");cmd("echo a > /tmp/foo");cmd("cat missing > /tmp/foo","not a regular");cmd("cat /tmp/foo","a");cmd("reboot","Rebooting");assert(h.reset);
  std::string big(191,'x');cmd(big.c_str(),"not found");big+='x';cmd(big.c_str(),"line too long");
  h.text.clear();for(char c:std::string("pwd\r\n"))k.input(c);assert(h.text.find("/\r\nroot@uno:/# ")!=std::string::npos);assert(h.text.find("root@uno:/# ")==h.text.rfind("root@uno:/# "));
+ // Chunked UI output must preserve help redirection, including CRLF.
+ {
+  Fake tty;uno::Kernel shell(tty);shell.boot();
+  for(const char* command:{"help","help all"}){
+   tty.text.clear();shell.run(command);std::string expected=tty.text;
+   assert(expected.size()>64&&uno::utf8::valid(expected.c_str(),expected.size(),true));
+   tty.text.clear();shell.run((std::string(command)+" > /tmp/help").c_str());
+   assert(tty.text.empty());
+   shell.run("cat /tmp/help");assert(tty.text==expected);
+  }
+ }
  // Full file append must not truncate original.
  std::string s="echo "+std::string(170,'x')+" > /tmp/big";cmd(s.c_str());s="echo "+std::string(170,'y')+" >> /tmp/big";for(int i=0;i<10;i++)cmd(s.c_str());cmd(s.c_str(),"capacity exceeded");cmd("cat /tmp/big",std::string(170,'x').c_str());
  // Wrap-safe scheduler.

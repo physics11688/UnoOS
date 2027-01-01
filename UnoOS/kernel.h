@@ -147,6 +147,10 @@ class Kernel : private RuntimeHost {
   void stopScript(const char*);
   void scriptControl(int,char**); bool scriptDirective(char*); bool scriptValue(const char*,int32_t&); bool scriptAssign(const char*,int32_t); bool scriptExpand(int,char**);
   uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
+  void message(const uint8_t*,bool capture=false);
+  void editStatus(const char*);
+  void editEmit(size_t,size_t);
+  const char* editLabel() const;
   void out(const char*); void fmt(const char*,...); void error(const char*);
   int child(int,const char*) const; int resolve(const char*) const;
   bool parentOf(const char*,int&,char*) const; int create(int,const char*,bool);

@@ -15,6 +15,7 @@ jobs:
           ref: 623aa83ba25c531de73acf9673ad45b830dd1ece
           path: deps/UnoPython
           persist-credentials: false
+      - run: python3 tools/pack_ui.py --check && python3 tests/check_ui.py
       - run: make test roomy
       - run: make sanitize
       - run: make test-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython

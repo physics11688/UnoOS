@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "UiReader.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,6 +49,26 @@ static CommandId findCommand(const char* word){
 }
 static bool validName(const char*s){return *s&&strlen(s)<NameBytes&&!eq(s,".")&&!eq(s,"..")&&!strchr(s,'/')&&utf8::valid(s,strlen(s));}
 static int pinName(const char* p,const char* prefix,int max){ size_t n=strlen(prefix); long v; return !strncmp(p,prefix,n)&&number(p+n,0,max,v)?int(v):-1; }
+void Kernel::message(const uint8_t* text,bool capture){
+ MessageReader reader(text);
+ char part[64];bool more;
+ do{
+  more=reader.read(part,sizeof(part));
+  if(*part){if(capture)out(part);else h.output(part);}
+ }while(more);
+}
+void Kernel::editStatus(const char* status){
+ char translated[ui::StatusBytes+4];
+ if(menuPage||ed.simple){
+  for(const auto& entry:ui::translations)if(eq(status,entry.key)){
+   MessageReader reader(reinterpret_cast<const uint8_t*>(entry.text));
+   reader.read(translated,sizeof(translated));
+   status=translated;break;
+  }
+ }
+ if(ed.simple)fmt("%s\r\n",status);
+ else fmt("%.*s",int(utf8::atCell(status,0,strlen(status),68)),status);
+}
 void Kernel::out(const char*s){if(!captureOn){h.output(s);return;}size_t n=strlen(s); if(n>=sizeof(work)-captured){captureFull=true;return;}memcpy(work+captured,s,n+1);captured+=n;}
 void Kernel::fmt(const char*f,...){char b[256];va_list a;va_start(a,f);vsnprintf(b,sizeof(b),f,a);va_end(a);out(b);}
 void Kernel::error(const char*s){commandError=true;h.output("error: ");h.output(s);h.output("\r\n");if(menuPage&&eq(s,"file read failed"))h.output("保存データを読み込めません。電源を切る前に先生に相談してください。\r\n");}
@@ -174,7 +195,7 @@ FileResult Kernel::storeAt(int p,const char* b,const char* src,size_t length,boo
 }
 #if !UNOOS_FILES
 const char* Kernel::version(){return "UnoOS 0.2.1 armv7e-m RA4M1\r\n";}
-void Kernel::mountAll(){h.output("\r\nUnoOS 0.2.1 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(damaged)h.output("長いプログラムが読めなくなったため、一覧から外しました。もう一度保存してください。\r\n");if(writeLocked)h.output("保存できない状態です。データを残して先生に相談してください。\r\n");}
+void Kernel::mountAll(){h.output("\r\nUnoOS 0.2.1 | RA4M1 / Cortex-M4\r\n[ OK ] Cooperative scheduler\r\n[ OK ] Flash filesystem + virtual devices\r\n");if(load())h.output(writeLocked?"[ !! ] Legacy snapshot read-only; export before format\r\n":"[ OK ] Flash snapshot restored\r\n");else{writeLocked=!blankStorage();h.output(writeLocked?"[ !! ] Unknown or damaged storage; read-only (format YES erases data)\r\n":"[ -- ] Fresh filesystem\r\n");}if(damaged)message(ui::lostProgram);if(writeLocked)message(ui::storageIssue);}
 void Kernel::defaultText(int i,uint16_t at,uint16_t n){nodes[i].offset=at;nodes[i].length=n;}
 bool Kernel::added(int){return commit();}
 bool Kernel::erased(int i){Node previous=nodes[i];nodes[i]=Node{};if(commit())return true;nodes[i]=previous;return false;}
@@ -436,23 +457,8 @@ void Kernel::command(int ac,char**av,int commandId){
  else if(id==cmd_sh){startScript(av[1]);}
  else if(id==cmd_python){startRuntime(ac==2?av[1]:nullptr);}
  else if(id==cmd_sleep||id==cmd_repeat||id==cmd_end||id==cmd_let||id==cmd_if||id==cmd_else||id==cmd_endif){scriptControl(ac,av);}
- else if(id==cmd_help){if(ac==1){out(
- "はじめに: menu で日本語メニューを表示します。\r\n"
- "ファイル  ls /home | cat ファイル | micro ファイル\r\n"
- "移動      pwd | cd 場所 | mkdir 名前 | cp 元 先 | mv 元 先\r\n"
- "Arduino   gpio 13 1 (点灯) | gpio 13 0 (消灯) | adc 0\r\n"
- "プログラム sh ファイル | guide (練習ガイド)\r\n"
- "詳しいコマンド一覧は help all。Tabで名前を補完。\r\n");return;}
- if(!eq(av[1],"all")){error("usage: help [all]");return;}out(
- "menu guide sh python help uname uptime pwd ls cd cat echo mkdir touch rm cp mv\r\n"
- "grep wc head tail history micro nano ps spawn kill free df\r\n"
- "gpio adc pwm save load format reboot clear\r\n"
- "spawn blink PIN MS | spawn counter MS | kill PID\r\n"
- "gpio PIN [0|1|in|out|pullup] | adc CHANNEL | pwm PIN VALUE\r\n"
- "echo TEXT > FILE | echo TEXT >> FILE\r\n"
- "cp SRC DEST | mv SRC DEST | grep [-n] TEXT FILE\r\n"
- "wc FILE | head/tail [-n N] FILE\r\n"
-  "sh FILE: sleep MS; repeat N / end; let NAME = VALUE; if VALUE >= VALUE / else / endif\r\n");
+ else if(id==cmd_help){if(ac==1){message(ui::helpIntro,true);return;}
+ if(!eq(av[1],"all")){error("usage: help [all]");return;}message(ui::helpAll,true);
  out(runtime?"python [FILE]: run FILE or start the REPL; /home/main.py runs at boot\r\n":"python: not included in this firmware\r\n");}
  else if(id==cmd_uname){if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out(version());}
  else if(id==cmd_uptime){fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
@@ -504,6 +510,6 @@ void Kernel::command(int ac,char**av,int commandId){
  else if(id==cmd_format){if(ac!=2||!eq(av[1],"YES")){error("format YES erases all files");return;}formatAll();}
  else if(id==cmd_reboot){out("Rebooting...\r\n");h.reboot();}
  else if(id==cmd_clear){out("\x1b[2J\x1b[H");}
- else {error("command not found");if(!script.active)out("help または menu で操作を確認できます。\r\n");}
+ else {error("command not found");if(!script.active)message(ui::helpHint,true);}
 }
 }

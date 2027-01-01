@@ -18,7 +18,18 @@ inline unsigned width(uint32_t c){
  if((c>=0x1100&&c<=0x115f)||c==0x2329||c==0x232a||(c>=0x2e80&&c<=0xa4cf&&c!=0x303f)||(c>=0xac00&&c<=0xd7a3)||(c>=0xf900&&c<=0xfaff)||(c>=0xfe10&&c<=0xfe19)||(c>=0xfe30&&c<=0xfe6f)||(c>=0xff01&&c<=0xff60)||(c>=0xffe0&&c<=0xffe6)||(c>=0x1f300&&c<=0x1faff)||(c>=0x20000&&c<=0x3fffd))return 2;
  return 1;
 }
-inline size_t next(const char*s,size_t n,size_t p){if(p>=n)return n;uint32_t c;unsigned k;if(!decode(s+p,n-p,c,k))return p+1;p+=k;if(c==10||c==13)return p;while(p<n&&decode(s+p,n-p,c,k)&&width(c)==0)p+=k;return p;}
+// Decode the base scalar once, returning both the next cursor position
+// and the cell width of the cluster (combining suffixes have width zero).
+inline size_t nextCell(const char*s,size_t n,size_t p,size_t& cells){
+ cells=0;if(p>=n)return n;
+ uint32_t c;unsigned k;
+ if(!decode(s+p,n-p,c,k)){cells=1;return p+1;}
+ cells=width(c);p+=k;
+ if(c==10||c==13)return p;
+ while(p<n&&decode(s+p,n-p,c,k)&&width(c)==0)p+=k;
+ return p;
+}
+inline size_t next(const char*s,size_t n,size_t p){size_t ignored;return nextCell(s,n,p,ignored);}
 // A valid scalar has at most three continuation bytes. Walk only the
 // containing scalar and contiguous combining suffix, not the whole buffer.
 inline size_t scalarStart(const char*s,size_t n,size_t p){
@@ -39,7 +50,7 @@ inline size_t floorBoundary(const char*s,size_t n,size_t p){
 inline size_t prev(const char*s,size_t n,size_t p){if(p>n)p=n;return p?floorBoundary(s,n,p-1):0;}
 inline size_t ceilBoundary(const char*s,size_t n,size_t p){size_t a=floorBoundary(s,n,p);return a==p?a:next(s,n,a);}
 inline size_t cells(const char*s,size_t a,size_t b){size_t v=0;while(a<b){uint32_t c;unsigned k;if(!decode(s+a,b-a,c,k)){++a;++v;}else{v+=width(c);a+=k;}}return v;}
-inline size_t atCell(const char*s,size_t a,size_t b,size_t col){size_t v=0;while(a<b){size_t q=next(s,b,a),w=cells(s,a,q);if(v+w>col)break;v+=w;a=q;}return a;}
+inline size_t atCell(const char*s,size_t a,size_t b,size_t col){size_t v=0;while(a<b){size_t w,q=nextCell(s,b,a,w);if(v+w>col)break;v+=w;a=q;}return a;}
 struct Input {char buf[5]{};uint8_t have=0,need=0;void reset(){have=need=0;}
  // -1 invalid, 0 incomplete, 1 complete. ASCII controls handled by callers.
  int feed(char c){unsigned char u=c;if(!have){need=length(u);if(!need)return -1;}else if((u&0xc0)!=0x80){reset();return feed(c);}buf[have++]=c;if(have<need)return 0;uint32_t cp;unsigned k;bool ok=decode(buf,have,cp,k)&&printable(cp);buf[have]=0;reset();return ok?1:-1;}

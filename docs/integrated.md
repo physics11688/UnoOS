@@ -126,3 +126,15 @@ make sanitize-unopython sanitize-integrated UNOPYTHON_DIR=../UnoPython/UnoPython
 - **ボードのエディタ**: `nano` / `micro` で開けるのは2047バイトまでです。長いものはKakisuteAppで編集します。
 - **古いUnoOSへ戻すとき**: 長いプログラムの入った一覧は読めません。
 - **未確認**: Flashを書く手順はRenesasのドライバーと照らし合わせ、RAMに置かれることも機械語で確認しましたが、実機では動かしていません。
+
+## 日本語メッセージの編集
+
+メニュー、ガイド、ヘルプ、エディタの翻訳は `tools/ui_text.json` にあります。文面を変更したらリポジトリのルートで次を実行し、生成された `UnoOS/UiText.h` も一緒にコミットします。通常の Arduino ビルドでは生成作業は不要です。
+
+```sh
+python3 tools/pack_ui.py
+python3 tools/pack_ui.py --check
+python3 tests/check_ui.py
+```
+
+最後のテストは g++ を使い、4種類のバッファサイズで原文との一致と UTF-8 の文字境界を確認します。辞書を使うのは固定メッセージだけです。ユーザーが入力した文や保存ファイルは従来の形式のままです。

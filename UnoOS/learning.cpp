@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "UiText.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,41 +79,19 @@ bool smallNumber(const char* s,unsigned limit,unsigned& result){
 }
 void Kernel::showMenu(){
  if(menuPage==1){
-  h.output("\r\n===== UnoOS | はじめよう =====\r\n"
-   " 1  メモを書く\r\n"
-   " 2  ファイルを開く・作る\r\n"
-   " 3  "
-#if !UNOOS_FILES
-   "Arduino "
-#endif
-   "LED・センサー実験\r\n"
-   " 4  LEDプログラムを作る\r\n"
-   " 5  LEDプログラムを実行する\r\n"
-   " 6  はじめてガイド\r\n"
-   " 7  編集モードを切り替える\r\n"
-   " 8  センサーで条件分岐を学ぶ\r\n");
-  if(runtime)h.output(" 9  Pythonを使う\r\n");
-  h.output(" 0  コマンド入力に切り替える\r\n");
-  h.output(simpleUI?"編集: かんたんモード (Arduino IDE シリアルモニタ対応)\r\n":"編集: microモード (ANSI対応ターミナル用)\r\n");
-  h.output("番号を入力してEnter。コマンドも直接入力できます。\r\n");
+  message(UNOOS_FILES?ui::mainMenuFiles:ui::mainMenu);
+  if(runtime)message(ui::pythonMenu);
+  message(ui::shellMenu);
+  message(simpleUI?ui::simpleMode:ui::ansiMode);
+  message(ui::selection);
  }else if(menuPage==2){
  #if UNOOS_FILES
   fmt("\r\n===== LED・センサー実験 =====\r\n 1  LEDを点灯 (GPIO%d)\r\n",led());
-  h.output(" 2  LEDを消灯\r\n"
-   " 3  LEDを点滅 (0.5秒ごと)\r\n"
-   " 4  点滅を停止\r\n");
+  message(ui::ledActions);
   fmt(" 5  アナログ入力 0 (GPIO%d) を読む\r\n",h.analogPin(0));
-  h.output(" 0  戻る\r\n"
-   "※ 基板のLEDがない種類では、このピンにLEDをつなぎます。外部回路は先生と確認してください。\r\n");
+  message(ui::ledWiring);
 #else
-  h.output("\r\n===== Arduino 実験 =====\r\n"
-   " 1  LEDを点灯 (D13)\r\n"
-   " 2  LEDを消灯\r\n"
-   " 3  LEDを点滅 (0.5秒ごと)\r\n"
-   " 4  点滅を停止\r\n"
-   " 5  アナログ入力 A0 を読む\r\n"
-   " 0  戻る\r\n"
-   "※ D13の基板LEDを使います。外部回路は先生と確認してください。\r\n");
+  message(ui::ledMenu);
 #endif
  }else if(menuPage==3){
   char b[96];path(browserDir,b,sizeof(b));fmt("\r\n===== ファイル: %s =====\r\n",b);
@@ -121,35 +100,16 @@ void Kernel::showMenu(){
    index++;if(nodes[i].dir)fmt(" %2u  %s/\r\n",index,nodes[i].name);
    else fmt(" %2u  %s (%u B)\r\n",index,nodes[i].name,(unsigned)nodes[i].length);
   }
-  if(!index)h.output(" まだファイルがありません。\r\n");
-  h.output(" N  新しいファイル\r\n 0  戻る\r\n番号で開く・編集、Nで新規作成。\r\n");
+  if(!index)message(ui::emptyDir);
+  message(ui::fileActions);
  }else if(menuPage==4){
-  h.output("\r\n新しいファイル名を入力してください (例: report.txt、実験.txt)。\r\n0 または空行で戻ります。名前は最大"
-#if UNOOS_FILES
-   "63"
-#else
-   "23"
-#endif
-   "バイトです。\r\n");
+  message(UNOOS_FILES?ui::newNameFiles:ui::newName);
  }else if(menuPage==5){
-  h.output("\r\n===== センサーと条件分岐 =====\r\n"
-   " 1  センサープログラムを作る・編集する\r\n"
-   " 2  センサープログラムを実行する\r\n"
-   " 0  戻る\r\n"
-   "let で値を記憶し、if で条件に応じてLEDを切り替えます。\r\n"
-   "A0の配線は先生と確認してください。未接続の値は不安定です。\r\n");
+  message(ui::sensorMenu);
  }
 }
 void Kernel::guide(){
- h.output("\r\n===== 最初の4つのチャレンジ =====\r\n"
- "1. メモ: menu → 1 → 1で行を追加 → 5で保存して戻る。\r\n"
- "2. LED: menu → 3 → 1で点灯、2で消灯。基板のLEDを観察しよう。\r\n"
- "3. プログラム: menu → 4 → 2で行を選び、数字を変える → 5で保存。\r\n"
- "   メインメニューの5で実行します。0 + Enterで停止できます。\r\n"
- "   repeat は繰り返し回数、sleep は待ち時間 (ミリ秒) です。\r\n"
- "4. センサー: メニュー8 → 1でlet/ifを学ぶ → 保存 → 2で実行。\r\n"
- "microを使う場合はメニュー7で切替。Ctrl+S 保存、Ctrl+Q 終了。\r\n"
- "困ったら menu (メニュー)、help (コマンド)、Ctrl+C (実行中断)。\r\n");
+ message(ui::guide);
 }
 bool Kernel::menuSelect(const char* s){
  if(!menuPage||menuPage==4)return false;
@@ -158,8 +118,8 @@ bool Kernel::menuSelect(const char* s){
  if(!*s){showMenu();return true;}
  unsigned n=0;const char* p=s;while(*p>='0'&&*p<='9')p++;
  if(p>s){const char* q=p;while(*q==' '||*q=='\t')q++;if(!*q){
-  char number[4];size_t size=p-s;if(size>=sizeof(number)){h.output("その番号はありません。\r\n");return true;}
-  memcpy(number,s,size);number[size]=0;if(!smallNumber(number,Nodes,n)){h.output("その番号はありません。\r\n");return true;}menuChoice(n);return true;
+  char number[4];size_t size=p-s;if(size>=sizeof(number)){message(ui::badNumber);return true;}
+  memcpy(number,s,size);number[size]=0;if(!smallNumber(number,Nodes,n)){message(ui::badNumber);return true;}menuChoice(n);return true;
  }}
  if(menuPage==3&&(eq(s,"n")||eq(s,"N"))){menuPage=4;showMenu();return true;}
  return false;
@@ -167,7 +127,7 @@ bool Kernel::menuSelect(const char* s){
 bool Kernel::menuFilePath(const char* name,char* outPath){
  path(browserDir,outPath,96);size_t size=strlen(outPath),n=strlen(name);
  if(*outPath!='/'||!n||n>=NameBytes||eq(name,".")||eq(name,"..")||strchr(name,'/')||!utf8::valid(name,n)||size+1+n>=96){
-  h.output("名前が長すぎるか、使用できない名前です。別の名前を入力してください。\r\n");return false;
+  message(ui::invalidName);return false;
  }
  if(size>1)outPath[size++]='/';
  memcpy(outPath+size,name,n+1);return true;
@@ -175,24 +135,24 @@ bool Kernel::menuFilePath(const char* name,char* outPath){
 void Kernel::menuName(const char* name){
  if(!*name||eq(name,"0")){menuPage=3;showMenu();return;}
  char b[96];if(!menuFilePath(name,b))return;
- if(child(browserDir,name)>=0){h.output("同じ名前のファイルがあります。別の名前にしてください。\r\n");return;}
+ if(child(browserDir,name)>=0){message(ui::duplicateName);return;}
  menuPage=3;editOpen(b,false,nullptr,simpleUI);if(!ed.active)showMenu();
 }
 void Kernel::menuChoice(unsigned choice){
  auto lessonRun=[&](const char* file){
-  if(resolve(file)<0){h.output("先にプログラムを作成し、保存してください。\r\n");return;}
-  for(auto& t:tasks)if(t.used&&t.kind==1&&t.pin==led()){h.output("先に実験メニューでLEDの点滅を停止してください。\r\n");return;}
+  if(resolve(file)<0){message(ui::saveFirst);return;}
+  for(auto& t:tasks)if(t.used&&t.kind==1&&t.pin==led()){message(ui::stopBlink);return;}
   startScript(file,true);
  };
  if(menuPage==1){
   switch(choice){
-   case 0:menuPage=0;h.output("コマンド入力です。menu でいつでも戻れます。\r\n");return;
+   case 0:menuPage=0;message(ui::shellMode);return;
    case 1:editOpen(Memo,false,nullptr,simpleUI);if(!ed.active)showMenu();return;
-   case 2:{int home=resolve("/home");if(home<0||!nodes[home].dir){h.output("/home がありません。mkdir /home で作成できます。\r\n");return;}
+   case 2:{int home=resolve("/home");if(home<0||!nodes[home].dir){message(ui::noHome);return;}
     browserDir=home;menuPage=3;showMenu();return;}
    case 3:menuPage=2;showMenu();return;
    case 4:editOpen(Lesson,false,LED(lessonCode),simpleUI);if(!ed.active)showMenu();return;
-   case 5:if(resolve(Lesson)<0){h.output("先に 4 でプログラムを作成し、保存してください。\r\n");return;}lessonRun(Lesson);return;
+   case 5:if(resolve(Lesson)<0){message(ui::createFirst);return;}lessonRun(Lesson);return;
    case 6:guide();return;
    case 7:simpleUI=!simpleUI;showMenu();return;
    case 8:menuPage=5;showMenu();return;
@@ -204,13 +164,13 @@ void Kernel::menuChoice(unsigned choice){
   if(choice==0){menuPage=1;showMenu();return;}
   if(choice==1||choice==2||choice==4){
    for(auto& t:tasks)if(t.used&&t.kind==1&&t.pin==led())t=Task{};
-   h.mode(led(),1);h.digital(led(),choice==1);h.output(choice==1?"LEDを点灯しました。\r\n":"LEDを消灯しました。\r\n");return;
+   h.mode(led(),1);h.digital(led(),choice==1);message(choice==1?ui::ledOn:ui::ledOff);return;
   }
   if(choice==3){
    char a[]="spawn",b[]="blink",c[4],d[]="500";c[0]=char('0'+led()/10);c[1]=char('0'+led()%10);c[2]=0;char* argv[]={a,b,c,d};
-   commandError=false;command(4,argv);if(!commandError)h.output("LEDが点滅します。4 で停止できます。\r\n");else h.output("点滅できませんでした。4 で停止してから再試行してください。\r\n");return;
+   commandError=false;command(4,argv);if(!commandError)message(ui::blinking);else message(ui::blinkFail);return;
   }
-  if(choice==5){fmt("A0 = %d / 1023\r\n",h.analog(0));h.output("センサー未接続の値は安定しないことがあります。\r\n");return;}
+  if(choice==5){fmt("A0 = %d / 1023\r\n",h.analog(0));message(ui::sensorWarning);return;}
  }else if(menuPage==3){
   if(choice==0){
    int home=resolve("/home");if(browserDir!=home&&browserDir!=0){browserDir=nodes[browserDir].parent;}
@@ -228,10 +188,10 @@ void Kernel::menuChoice(unsigned choice){
   if(choice==1){editOpen(SensorLesson,false,LED(sensorCode),simpleUI);if(!ed.active)showMenu();return;}
   if(choice==2){lessonRun(SensorLesson);return;}
  }
- h.output("その番号はありません。menu でメニューを確認できます。\r\n");
+ message(ui::badChoice);
 }
 void Kernel::startScript(const char* name,bool lesson){
- int i=regularFile(name);if(i<0){h.output("先にファイルを保存してください。\r\n");return;}
+ int i=regularFile(name);if(i<0){message(ui::saveFile);return;}
 #if UNOOS_FILES
  if(nodes[i].length>=uint32_t(FileBytes)){error("script too long");return;}
 #endif

@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "UiText.h"
 #include <string.h>
 
 namespace uno {
@@ -31,7 +32,7 @@ void Kernel::offerAutorun(){
  int i=runtime?resolve(AutorunFile):-1;
  if(i<0||nodes[i].dir||!nodes[i].length)return;
  autorunPending=true;autorunAt=h.now()+AutorunDelay;
- h.output("\r\nmain.py を2秒後に自動実行します。何かキーを押すと中止します。\r\n");
+ message(ui::autorun);
 }
 void Kernel::autorunTick(){
  if(int32_t(h.now()-autorunAt)<0)return;
@@ -42,25 +43,25 @@ void Kernel::autorunTick(){
 // sequence has to reach the shell complete.
 bool Kernel::cancelAutorun(char c){
  autorunPending=false;sawCR=c=='\r';
- h.output("\r\n自動実行を中止しました。\r\n");prompt();return c!=27;
+ message(ui::cancelRun);prompt();return c!=27;
 }
 void Kernel::startRuntime(const char* file){
- if(!runtime){error("Python runtime not installed");h.output("Python処理系はまだ組み込まれていません。UnoOS単体版です。\r\n");return;}
+ if(!runtime){error("Python runtime not installed");message(ui::noRuntime);return;}
  // Do not let an OS GPIO task contend with the language runtime. Non-GPIO
  // counters are paused and rescheduled on exit (no burst of overdue ticks).
  for(const auto& t:tasks)if(t.used&&t.kind==1){
   error("stop GPIO blink jobs before Python (ps / kill PID)");
-  h.output("先にLED点滅タスクを停止してください。\r\n");return;
+  message(ui::gpioBusy);return;
  }
  size_t length=0;const char* text=nullptr;
  memset(work,0,sizeof(work));
  if(file){
   int i=resolve(file);if(i>0&&isLong(i))text=longText(i);
   FileResult r=text?FileResult::Ok:loadText(file,work,sizeof(work),length);
-  if(r!=FileResult::Ok){error(fileError(r));h.output("Pythonファイルを開けませんでした。\r\n");return;}
+  if(r!=FileResult::Ok){error(fileError(r));message(ui::openFailed);return;}
  }
  runtimeActive=true;
- h.output("Pythonモード (Ctrl+CでUnoOSへ戻る)\r\n");
+ message(ui::pythonMode);
  const RuntimeState state=runtime->begin(*this,work,sizeof(work),length,!file);
  if(text&&state==RuntimeState::Running)runtime->longProgram(text);
  runtimeState(state,false);
