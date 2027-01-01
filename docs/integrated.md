@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 0fd8d4e62b5af412529b8e01877c0e5c2db7e03c
+git -C ../UnoPython checkout 56a3d254bbcf258bb41dd3ed271843569adc10c1
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -38,9 +38,9 @@ git -C ../UnoPython checkout 0fd8d4e62b5af412529b8e01877c0e5c2db7e03c
 | `:erase` | `rm /home/main.py`（または `mv` で別名にする） |
 | `tools/upload.py` | 同じ。`--save` で `/home/main.py` に保存（`--store` は `--save` と一緒に使う） |
 
-- PCからは、[KakisuteApp](https://github.com/physics11688/KakisuteApp)のArduinoタブで書いて「実行」「ボードに保存」もできます。
+- PCからは、[KakisuteApp](https://github.com/physics11688/KakisuteApp)のマイコンタブで書いて「実行」「ボードに保存」もできます。
 - 対話モードの `:wifi` で、Wi-Fiの名前（1行目）とパスワード（2行目）を登録できます。`:end` の代わりに `:wifi` を閉じる命令として使い、`/home/wifi.txt` に暗号化せず保存します。登録後は `wlan.connect()` を引数なしで呼べます。
-- 対話モードの `:mem` で文字列・bytes・コレクションの現在の使用量とピークを確認できます。スタックとヒープの間隔は取得できた時点の最小値で、正確な空きRAMではありません。
+- UNOで「Python 対話」を有効にし、実行後に「メモリを見る」を押すか、対話モードの `:mem` で文字列・bytes・コレクションの現在の使用量とピークを確認できます。スタックとヒープの間隔は取得できた時点の最小値で、正確な空きRAMではありません。
 - エラーは、行番号と理由に続けてその行の内容も表示します。
 - `/home/main.py` があると、起動の2秒後に自動実行します。その間に何かキーを押すと中止します。
 - 実行中のCtrl+Cはそのプログラムだけを止めます。次の実行や対話モードには影響しません。
@@ -82,7 +82,7 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 - `RuntimeHost::longBegin / longAdd / longEnd / longSave`: 作業領域に入らないプログラムを、ファームウェアの後ろの空きFlashへ順に書き、コピーせずに実行・保存します（下の「長いプログラム」）。
 - `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
 
-## サイズ（Wi-Fi＋BLE版）
+## サイズ（Wi-Fi＋BLE版、500行対応前の参考値）
 
 | | プログラムFlash | 静的RAM |
 |---|---:|---:|

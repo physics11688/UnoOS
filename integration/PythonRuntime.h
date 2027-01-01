@@ -119,11 +119,14 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
   // the closing command must be readable even when the workspace is full.
   bool paste=false, rejected=false;
   uint8_t headLen=0; char head[16]{};
-  size_t lineLen=0;
+  // Once the line limit is reached, pasteChar discards the rest.
+  static_assert(VM::MAXLINE<=65535,"line counter range");
+  uint16_t lineLen=0;
   // A program that outgrows the workspace moves on to the Flash, piece by piece.
   bool spilled=false; FileResult spillResult=FileResult::Ok;
+  bool again=false;
   const char* text=nullptr; // where it can be read when it is complete
-  Draft draft; const uint32_t* ordered=nullptr; bool again=false;
+  Draft draft; const uint32_t* ordered=nullptr;
   // Show the program line too; a terminal has no other place to look it up.
   void report(bool program=true){
     char where[40];snprintf(where,sizeof(where),"Python error (line %d): ",vm.errorLine());
@@ -248,6 +251,7 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
     if(c!='\n'&&c!='\r'){
       if((unsigned char)c<32&&c!='\t')return;
       if(headLen+1u<sizeof(head))head[headLen++]=c;
+      if(lineLen>=size_t(VM::MAXLINE))return;
       if(++lineLen>=size_t(VM::MAXLINE)||used+2>size_t(VM::SOURCE)){overflow=true;return;}
       source[used++]=c;return;
     }

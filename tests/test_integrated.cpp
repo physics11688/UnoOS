@@ -41,6 +41,8 @@ int main(){
   has(paste("print('x')\nprint(nope)\n",":end 0123abcd"),"line 2");has(Serial.tx,"\r\n  > print(nope)\r\n");has(Serial.tx,"[RESULT 0123abcd ERROR]\r\n>>> ");
   has(paste("print(1)\n:end 0123\n:endx\n",":end 0123abcd"),"ERROR]");
   has(paste("print('"+std::string(200,'a')+"')\n",":end 0123abcd"),"Paste rejected");
+  // An oversized line must not wrap into a valid :end command.
+  has(paste(":end"+std::string(65536,'x')+"\n",":end 0123abcd"),"Paste rejected");
   {std::string full;while(full.size()+64<2040)full+="#"+std::string(62,'c')+"\n";full+="print(7)\n";
    std::string exact=full+"#"+std::string(2047-full.size()-2,'d')+"\n";assert(exact.size()==2047);
    has(paste(exact,":end 0123abcd"),"7\r\n[RESULT 0123abcd OK]");

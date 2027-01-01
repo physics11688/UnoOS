@@ -100,7 +100,8 @@ class Kernel : private RuntimeHost {
   bool storageFault(int i) const {return nodes[i].offset<0xfffe&&!h.storeSize();}
 #endif
   LanguageRuntime* runtime=nullptr;
-  bool runtimeActive=false;
+  bool runtimeActive=false, autorunPending=false, writeLocked=false;
+  int8_t bank=-1;
   // Mutually exclusive owners: editor (text + tail clipboard), shell
   // capture/copy, sh scratch, optional foreground language runtime.
   alignas(4) char work[FileBytes]{};
@@ -109,7 +110,7 @@ class Kernel : private RuntimeHost {
   void finishRuntime(RuntimeStop,bool promptAfter);
   static constexpr const char* AutorunFile="/home/main.py";
   static constexpr uint32_t AutorunDelay=2000;
-  bool autorunPending=false; uint32_t autorunAt=0;
+  uint32_t autorunAt=0;
   void offerAutorun(); void autorunTick(); bool cancelAutorun(char);
   FileResult readText(const char*,char*,size_t,size_t&) override;
   FileResult writeText(const char*,const char*,size_t) override;
@@ -119,10 +120,10 @@ class Kernel : private RuntimeHost {
   FileResult storeText(const char*,const char*,size_t,bool=false);
   FileResult storeAt(int,const char*,const char*,size_t,bool);
   Node nodes[Nodes]{};
-  int8_t bank=-1; uint32_t generation=0, settingsEpoch=0; bool writeLocked=false;
+  uint32_t generation=0, settingsEpoch=0;
   Task tasks[Tasks]{};
-  uint8_t cwd=0, nextPid=2;
   uint32_t started=0;
+  uint8_t cwd=0, nextPid=2;
   char line[LineBytes]{}, history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
   uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[12]{};
   bool overflow=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
