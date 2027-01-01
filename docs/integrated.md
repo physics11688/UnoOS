@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 623aa83ba25c531de73acf9673ad45b830dd1ece
+git -C ../UnoPython checkout 6d7fb35ae8c3a605a2d9505cadb81ab91f850c9c
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -83,6 +83,8 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 - `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
 
 ## 軽量化の実験版（research/r4-footprint）
+
+UNO R4 WiFi の標準 USB ブリッジ構成（Renesas Core 1.6.0 の `NO_USB`）では、RA4M1 の未使用の `SerialUSB` インスタンスを省きます。PC 側の `Serial`、外部機器用の `Serial1`、無線モジュール用の `Serial2` は従来の UART を使います。ESP32 のファームウェアは変更しません。比較用に `--keep-native-usb` を付けると、元のインスタンスを残してビルドできます。このオプションは USB の接続先を切り替えません。
 
 整数の加減乗算を Cortex-M4 のインラインアセンブラで試すには、ビルド時に `--thumb-math` を追加します。標準設定では C++ のままです。速度は実機未測定です。
 
