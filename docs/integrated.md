@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 7c0ddb83c6878b169361228979e06bbfff199d6f
+git -C ../UnoPython checkout 6d556efcd1f7402afd4cf3acad60caee3ed73d45
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。

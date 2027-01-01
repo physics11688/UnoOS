@@ -41,6 +41,12 @@ def assemble(unopython, sketch=SKETCH):
     header = sketch / "kernel.h"
     if header.exists():
         header.write_bytes(b"#define UNOOS_VM_SCRATCH 1\n" + header.read_bytes())
+    vm = sketch / "UnoVM.h"
+    if vm.exists() and b"UNOPYTHON_PACKED_ERRORS" in vm.read_bytes():
+        from pack_errors import pack
+        pack(sketch)
+        for path in (vm, sketch / "PythonRuntime.h"):
+            path.write_bytes(b"#define UNOPYTHON_PACKED_ERRORS 1\n" + path.read_bytes())
     return sketch
 
 

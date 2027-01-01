@@ -12,10 +12,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 7c0ddb83c6878b169361228979e06bbfff199d6f
+          ref: 6d556efcd1f7402afd4cf3acad60caee3ed73d45
           path: deps/UnoPython
           persist-credentials: false
       - run: python3 tools/pack_ui.py --check && python3 tests/check_ui.py
+      - name: Exercise packed diagnostics in the assembled VM under sanitizers
+        run: |
+          python3 tools/build_integrated.py --unopython deps/UnoPython --assemble-only
+          cd build/UnoOSPython
+          tests=../../deps/UnoPython/tests
+          sed 's|../UnoPython/UnoVM.h|UnoVM.h|' "$tests/mock_io.h" > mock_io.h
+          sed 's/\.error()/\.error(decoded)/g; /int main/i char decoded[80];' "$tests/test_vm.cpp" > vmtest.cpp
+          g++ -std=c++17 -g -no-pie -fsanitize=address,undefined -fno-omit-frame-pointer -DUNOPYTHON_RADIO=2 -DUNOPYTHON_SMALL_MATH=1 Uno*.cpp PackedErrors.cpp vmtest.cpp -o packedvm
+          UBSAN_OPTIONS=halt_on_error=1 ./packedvm
       - run: make test roomy
       - run: make sanitize
       - run: make test-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
@@ -87,7 +96,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 7c0ddb83c6878b169361228979e06bbfff199d6f
+          ref: 6d556efcd1f7402afd4cf3acad60caee3ed73d45
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
@@ -124,8 +133,7 @@ jobs:
           if [ -n "$nm" ] && [ -n "$elf" ]; then
             "$nm" --size-sort -S -C -t d "$elf" > linked-symbols.txt
             grep -E ' [BbDd] ' linked-symbols.txt | tail -35
-            grep -E ' [TtRr] ' linked-symbols.txt | tail -150
-            grep -E "locale|ctype|filehandles|isr$|_printf|_init|SCE_|trng|_write_r|strtol|strtoul" linked-symbols.txt || true
+            grep -E ' [TtRr] ' linked-symbols.txt | tail -60
           fi
       - name: Compare optional inline Thumb-2 math in the full sketch
         if: runner.os == 'Linux' && matrix.options == ''
@@ -134,15 +142,3 @@ jobs:
           nm=$(find deps/UnoPython/build -name arm-none-eabi-nm -type f | head -1)
           elf=$(find build/thumb -name '*.elf' | head -1)
           "$nm" -C -S -t d "$elf" | grep 'UnoVM::Parser::calc' || true
-      - name: Measure size sensitivity to GCC inlining and loop transforms
-        if: runner.os == 'Linux' && matrix.options == ''
-        run: |
-          set -eo pipefail
-          tool=deps/UnoPython/tools/build.py
-          cp "$tool" "$RUNNER_TEMP/original-build.py"
-          trap 'cp "$RUNNER_TEMP/original-build.py" "$tool"' EXIT
-          for flags in "-fno-inline-small-functions" "-fno-tree-loop-optimize" "-fno-inline-small-functions -fno-tree-loop-optimize -fno-tree-pre -fno-ipa-cp-clone"; do
-            echo "Testing $flags"
-            sed "s/-fno-inline-functions-called-once/-fno-inline-functions-called-once $flags/g" "$RUNNER_TEMP/original-build.py" > "$tool"
-            python tools/build_integrated.py --unopython deps/UnoPython --output build/measure
-          done

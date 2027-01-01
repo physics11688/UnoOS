@@ -130,7 +130,13 @@ template<class VM> class PythonRuntime final : public LanguageRuntime {
   // Show the program line too; a terminal has no other place to look it up.
   void report(bool program=true){
     char where[40];snprintf(where,sizeof(where),"Python error (line %d): ",vm.errorLine());
-    host->print(where);host->print(vm.error()?vm.error():"unknown error");host->print("\r\n");
+    host->print(where);
+#ifdef UNOPYTHON_PACKED_ERRORS
+    char description[80];const char* reason=vm.error(description);
+#else
+    const char* reason=vm.error();
+#endif
+    host->print(reason?reason:"unknown error");host->print("\r\n");
     if(!program)return;
     const char* line=text?text:source;
     if(draft.active()){
@@ -342,7 +348,11 @@ public:
   RuntimeState tick()override{
     if(!pending)return RuntimeState::Running;
     pending=false;if(run())return RuntimeState::Finished;
+#ifdef UNOPYTHON_PACKED_ERRORS
+    return vm.interruptedError()?RuntimeState::Interrupted:RuntimeState::Failed;
+#else
     return !vm.error()||strcmp(vm.error(),"KeyboardInterrupt")?RuntimeState::Failed:RuntimeState::Interrupted;
+#endif
   }
   void end(RuntimeStop)override{
     if(host)vm.reset();
