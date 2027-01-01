@@ -110,8 +110,11 @@ jobs:
           ram = int(re.findall(r"Global variables use (\d+) bytes", text)[-1])
           print(f"Flash {flash}, static RAM {ram} bytes")
           official = "${{ matrix.options }}" != ""
-          assert flash <= (225000 if official else 206000), "Flash budget exceeded"
-          assert ram <= (22500 if official else 20000), "RAM budget exceeded; the interpreter needs the rest as stack"
+          flash_limit, ram_limit = (225000, 22500) if official else (206000, 20000)
+          if not official and "${{ runner.os }}" == "Linux":
+              flash_limit, ram_limit = 180 * 1024, 16 * 1024
+          assert flash <= flash_limit, "Flash budget exceeded"
+          assert ram <= ram_limit, "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE
       - name: Report largest linked functions and static buffers
         if: runner.os == 'Linux' && matrix.options == ''
