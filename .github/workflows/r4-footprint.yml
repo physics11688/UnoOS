@@ -35,7 +35,12 @@ jobs:
           grep -n 'WiFi[;.]\|CWifi::CWifi' libraries/WiFiS3/src/WiFi.cpp
           sed -i '/^TwoWire Wire1(/d;s/if(is_master)/if(true)/g' libraries/Wire/Wire.cpp
           sed -i '/^CWifi WiFi;/d' libraries/WiFiS3/src/WiFi.cpp
-          sed -i '/^UART _UART3_(/d' cores/arduino/SerialObj3.cpp
+          grep -rnE 'rns_storage_dbg_buf|SerialUSB|tud_task\(|tusb_init\(' cores/arduino variants/UNOWIFIR4 --include='*.cpp' --include='*.c' --include='*.h' | head -70 || true
+          grep -n -iE 'usb|serial|tud_|dbg' cores/arduino/main.cpp
+          grep -r -nE '^.*P10[01]\[|#define P10[01] ' variants/UNOWIFIR4 | head -10 || true
+          grep -n 'is_sci\|prefer_sci' libraries/Wire/Wire.cpp | head -30
+          sed -n '36,76p' cores/arduino/main.cpp
+          grep -rn 'ra_servos\|MAX_SERVOS' "$RUNNER_TEMP/uno/user/libraries/Servo/src/renesas" | head -16 || true
           cd "$GITHUB_WORKSPACE"
           sed -i 's/flags = \[\]/flags = ["-fbuiltin"]/' deps/UnoPython/tools/build.py
           python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno" --output build/trial
