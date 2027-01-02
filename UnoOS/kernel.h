@@ -5,6 +5,7 @@
 #include "runtime.h"
 
 namespace uno {
+enum class CommandId : uint8_t;
 // Select the larger profile in this header (or compile with -DUNOOS_ROOMY=1).
 #ifndef UNOOS_ROOMY
 #define UNOOS_ROOMY 0
@@ -126,7 +127,7 @@ class Kernel : private RuntimeHost {
   uint8_t cwd=0, nextPid=2;
   char line[LineBytes]{}, history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
   uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[12]{};
-  bool overflow=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
+  bool overflow=false, invalidInput=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
   void shellDraw(); void remember(); void recall(bool); void complete();
   uint8_t menuPage=0, browserDir=0; bool simpleUI=true;
   void showMenu(); void menuChoice(unsigned); void menuName(const char*); void guide();
@@ -136,7 +137,7 @@ class Kernel : private RuntimeHost {
     int8_t node=-1; uint8_t depth=0, stopKey=0; bool active=false, waiting=false, lesson=false;
   } script;
   void startScript(const char*,bool=false); void scriptTick();
-  void stopScript(const char*); bool scriptAllowed(const char*,bool);
+  void stopScript(const char*);
   void scriptControl(int,char**); bool scriptDirective(char*); bool scriptValue(const char*,int32_t&); bool scriptAssign(const char*,int32_t); bool scriptExpand(int,char**);
   char pathBuf[96]{}; uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
   void out(const char*); void fmt(const char*,...); void error(const char*);
@@ -187,7 +188,7 @@ class Kernel : private RuntimeHost {
   bool editReplace(size_t,size_t,const char*,size_t,size_t,char prefix=0,bool coalesce=false);
   bool editRecord(size_t,size_t,const char*,size_t,size_t,char,bool); void editDirty(); void editMark(size_t,size_t,const char*,size_t,char=0); void editUndo(bool); void editFind(); void editReset();
   size_t editStart(size_t) const; size_t editEnd(size_t) const;
-  void execute(char*); void command(int,char**); void prompt();
+  void execute(char*); void command(CommandId,int,char**); void prompt();
 public:
   explicit Kernel(HAL& hal,LanguageRuntime* app=nullptr):h(hal),runtime(app){}
   void boot(); void tick(); void input(char); void run(const char*);
