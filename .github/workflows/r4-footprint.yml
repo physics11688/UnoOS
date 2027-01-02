@@ -31,14 +31,16 @@ jobs:
           grep -E ' [tTrR] ' "$RUNNER_TEMP/sizes" | tail -60
           core="$RUNNER_TEMP/uno/data/packages/arduino/hardware/renesas_uno/1.6.0"
           cd "$core"
-          grep -nE 'UART[123]|Serial[123]|WIRE|Wire1|SERIAL_' variants/UNOWIFIR4/pins_arduino.h || true
-          grep -nE 'UART[123]|Serial[123]|UART _|Wire1|Wire\(' cores/arduino/Serial.cpp libraries/Wire/Wire.cpp || true
-          grep -nE 'WiFiClass WiFi|WiFi\.|WiFiClass::WiFiClass|Serial[123]' libraries/WiFiS3/src/{WiFi,Modem}.cpp || true
-          grep -r -nE 'rns_storage_dbg_buf|_UART3_|Serial3|Serial2' cores/arduino variants/UNOWIFIR4 --include='*.cpp' --include='*.h' --include='*.c' | head -50 || true
-          grep -E '^compiler.(c|cpp|c.elf).flags' platform.txt
+          sed -n '98,127p' cores/arduino/Arduino.h
+          grep -nEi 'UART|Serial|WiFi|BRIDGE' variants/UNOWIFIR4/*.{cpp,h} || true
+          grep -rnE '(_UART1_|Serial0|Serial1|_UART2_|Serial2|_UART3_)' cores/arduino libraries/WiFiS3/src --include='*.h' --include='*.cpp' | head -55 || true
+          grep -nE 'WiFi;|WiFi[ (]|WiFiClass|^CWifi' libraries/WiFiS3/src/WiFi*.cpp | tail -20 || true
+          grep -nE 'slave|Slave|SLAVE|_begin|Wire1|master =|is_master' libraries/Wire/Wire.cpp | head -75
+          grep -n 'Wire1' libraries/Wire/Wire.h
           cd "$GITHUB_WORKSPACE"
-          for opt in "-fno-inline-small-functions -fno-inline-functions" "-flto-partition=one -fno-inline-small-functions -fno-inline-functions -fno-ipa-cp -fno-ipa-sra -fno-tree-switch-conversion"; do
+          cp deps/UnoPython/tools/build.py /tmp/orig.py
+          for opt in "-fbuiltin" "-fbuiltin -fno-math-errno -fno-trapping-math -fno-threadsafe-statics -fno-enforce-eh-specs" ; do
             echo "Variant $opt"
-            sed "s/link = \"-flto -Os /link = \"-flto -Os $opt /" deps/UnoPython/tools/build.py > deps/UnoPython/tools/size.py
-            python3 deps/UnoPython/tools/size.py --sketch build/UnoOSPython --toolchain "$RUNNER_TEMP/uno" --output build/variant
+            sed "s/flags = \\[\\]/flags = ['$opt']/" /tmp/orig.py > deps/UnoPython/tools/build.py
+            python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno" --output build/variant
           done
