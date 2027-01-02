@@ -36,7 +36,8 @@ int main(){
   // 300 lines, about 6 KB: runs, and again without wearing the Flash.
   const string p300=program(300);assert(p300.size()>5000);
   has(paste(p300,":end"),"total "+to_string(total(300))+"\r\n[RESULT 0123abcd OK]\r\n>>> ");
-  int before=erasures();for(int i=0;i<5;i++)has(paste(p300,":end"),"total "+to_string(total(300))+"\r\n");assert(erasures()==before);
+  unsigned writesBefore=ProgramFlash::programCount;
+  int before=erasures();for(int i=0;i<5;i++)has(paste(p300,":end"),"total "+to_string(total(300))+"\r\n");assert(erasures()==before);assert(writesBefore==ProgramFlash::programCount);
   has(send("6*7\r"),"42");
   // The real line number and text of an error, also in a function and after a comment.
   has(paste(p300+"\n# 注\nprint(nope)  # x\n",":end"),"(line 303): unknown name");has(Serial.tx,"  > print(nope)  # x\r\n");has(Serial.tx,"ERROR]");
@@ -166,5 +167,10 @@ int main(){
   assert(kept>100&&full>0);assert(!data.misuse);
   // A firmware without room for programs drops them; short files stay.
   send("rm /home/main.py\r");send("python\r");has(paste(p300,":save"),"SAVED]");send(":quit\r");ProgramFlash::start=30;has(reboot(),"長いプログラムが読めなくなった");send("0\r");assert(cat("/home/small")=="hi\n");
+  int dataErases=0,dataWrites=0;
+  for(int n:data.erases)dataErases+=n;
+  for(int n:data.programs)dataWrites+=n;
+  std::cout<<"Wear: "<<ProgramFlash::eraseCount<<" erases, "<<ProgramFlash::programCount
+           <<" writes, "<<ProgramFlash::programBytes<<" bytes; data: "<<dataErases<<" erases, "<<dataWrites<<" writes"<<std::endl;
   std::cout<<tests<<" checks of long programs passed ("<<kept<<" saved, "<<full<<" refused)\n";
 }
