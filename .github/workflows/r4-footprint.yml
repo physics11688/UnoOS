@@ -26,21 +26,17 @@ jobs:
           python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno"
           nm=$(find "$RUNNER_TEMP/uno" -name arm-none-eabi-nm | head -1)
           elf=build/firmware/combined/UnoOSPython.ino.elf
-          "$nm" -SC --size-sort --radix=d "$elf" > "$RUNNER_TEMP/sizes"
-          grep -E ' [bBdD] ' "$RUNNER_TEMP/sizes" | tail -55
-          grep -E ' [tTrR] ' "$RUNNER_TEMP/sizes" | tail -60
           core="$RUNNER_TEMP/uno/data/packages/arduino/hardware/renesas_uno/1.6.0"
           cd "$core"
-          sed -n '98,127p' cores/arduino/Arduino.h
-          grep -nEi 'UART|Serial|WiFi|BRIDGE' variants/UNOWIFIR4/*.{cpp,h} || true
-          grep -rnE '(_UART1_|Serial0|Serial1|_UART2_|Serial2|_UART3_)' cores/arduino libraries/WiFiS3/src --include='*.h' --include='*.cpp' | head -55 || true
-          grep -nE 'WiFi;|WiFi[ (]|WiFiClass|^CWifi' libraries/WiFiS3/src/WiFi*.cpp | tail -20 || true
-          grep -nE 'slave|Slave|SLAVE|_begin|Wire1|master =|is_master' libraries/Wire/Wire.cpp | head -75
-          grep -n 'Wire1' libraries/Wire/Wire.h
+          sed -n '283,328p;381,423p' libraries/Wire/Wire.cpp
+          grep -n 'PIN_WIRE\|P101\|P100\|SCL\|SDA' variants/UNOWIFIR4/{variant.cpp,pins_arduino.h} || true
+          grep -n 'NO_USB' boards.txt | head
+          grep -nE 'Serial|UART' cores/arduino/{main.cpp,SerialObj*.cpp} || true
+          grep -n 'WiFi[;.]\|CWifi::CWifi' libraries/WiFiS3/src/WiFi.cpp
+          sed -i '/^TwoWire Wire1(/d;s/if(is_master)/if(true)/g' libraries/Wire/Wire.cpp
+          sed -i '/^CWifi WiFi;/d' libraries/WiFiS3/src/WiFi.cpp
+          sed -i '/^UART _UART3_(/d' cores/arduino/SerialObj3.cpp
           cd "$GITHUB_WORKSPACE"
-          cp deps/UnoPython/tools/build.py /tmp/orig.py
-          for opt in "-fbuiltin" "-fbuiltin -fno-math-errno -fno-trapping-math -fno-threadsafe-statics -fno-enforce-eh-specs" ; do
-            echo "Variant $opt"
-            sed "s/flags = \\[\\]/flags = ['$opt']/" /tmp/orig.py > deps/UnoPython/tools/build.py
-            python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno" --output build/variant
-          done
+          sed -i 's/flags = \[\]/flags = ["-fbuiltin"]/' deps/UnoPython/tools/build.py
+          python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno" --output build/trial
+          "$nm" -SC --size-sort --radix=d build/trial/combined/UnoOSPython.ino.elf | grep -E ' [bBdD] ' | tail -30
