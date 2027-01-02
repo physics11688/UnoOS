@@ -28,19 +28,18 @@ jobs:
           elf=build/firmware/combined/UnoOSPython.ino.elf
           core="$RUNNER_TEMP/uno/data/packages/arduino/hardware/renesas_uno/1.6.0"
           cd "$core"
-          sed -n '283,328p;381,423p' libraries/Wire/Wire.cpp
-          grep -n 'PIN_WIRE\|P101\|P100\|SCL\|SDA' variants/UNOWIFIR4/{variant.cpp,pins_arduino.h} || true
-          grep -n 'NO_USB' boards.txt | head
-          grep -nE 'Serial|UART' cores/arduino/{main.cpp,SerialObj*.cpp} || true
-          grep -n 'WiFi[;.]\|CWifi::CWifi' libraries/WiFiS3/src/WiFi.cpp
+          sed -n '244,350p' cores/arduino/usb/USB.cpp
+          sed -n '103,145p' cores/arduino/main.cpp
+          sed -n '194,216p' variants/UNOWIFIR4/pinmux.inc
+          sed -n '218,274p' libraries/Wire/Wire.cpp
+          grep -rnE '__USB|SerialUSB|tud_|serialEventRun|usb_' cores/arduino/*.cpp variants/UNOWIFIR4/*.cpp | head -50 || true
+          grep -n 'ifdef\|ifndef\|serialEvent' cores/arduino/usb/SerialUSB.cpp
           sed -i '/^TwoWire Wire1(/d;s/if(is_master)/if(true)/g' libraries/Wire/Wire.cpp
           sed -i '/^CWifi WiFi;/d' libraries/WiFiS3/src/WiFi.cpp
-          grep -rnE 'rns_storage_dbg_buf|SerialUSB|tud_task\(|tusb_init\(' cores/arduino variants/UNOWIFIR4 --include='*.cpp' --include='*.c' --include='*.h' | head -70 || true
-          grep -n -iE 'usb|serial|tud_|dbg' cores/arduino/main.cpp
-          grep -r -nE '^.*P10[01]\[|#define P10[01] ' variants/UNOWIFIR4 | head -10 || true
-          grep -n 'is_sci\|prefer_sci' libraries/Wire/Wire.cpp | head -30
-          sed -n '36,76p' cores/arduino/main.cpp
-          grep -rn 'ra_servos\|MAX_SERVOS' "$RUNNER_TEMP/uno/user/libraries/Servo/src/renesas" | head -16 || true
+          for src in cores/arduino/usb/{USB,SerialUSB}.cpp; do
+            sed -i '1i#ifndef NO_USB' "$src"
+            printf '\n#endif\n' >> "$src"
+          done
           cd "$GITHUB_WORKSPACE"
           sed -i 's/flags = \[\]/flags = ["-fbuiltin"]/' deps/UnoPython/tools/build.py
           python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno" --output build/trial
