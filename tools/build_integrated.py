@@ -49,6 +49,9 @@ def main():
     args, rest = parser.parse_known_args()
     unopython = args.unopython.resolve()
     sketch = assemble(unopython)
+    if not args.standard_core and "--official-radio" not in rest:
+        from pack_messages import pack
+        pack(sketch)
     print(f"Sketch: {sketch}", flush=True)
     if not args.assemble_only:
         if not args.standard_core and "--official-radio" not in rest:

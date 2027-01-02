@@ -83,6 +83,21 @@ int main(){
   // Switching back and forth leaves no residue in the shared workspace.
   for(int i=0;i<100;i++){send("python /home/a.py\r");lacks(Serial.tx,"error");send("micro /home/a.py\r\x11");}
   has(send("cat /home/a.py\r"),"print(6*7,1.5)");
+  // Exercise every shared region, including a full undo record, across REPL resets.
+  for(int turn=0;turn<3;turn++){
+    send("micro /tmp/reuse\r");
+    send("\x1b[200~"+std::string(512,'x')+"\x1b[201~");
+    send("\x1a\x19\x13\x11");
+    has(send("cat /tmp/reuse\r"),std::string(512,'x'));
+    send("rm /tmp/reuse\r");
+    send("python\r");
+    has(send("from neopixel import NeoPixel\r"),">>> ");
+    has(send("a=NeoPixel(6,150)\r"),">>> ");has(send("b=NeoPixel(5,150)\r"),">>> ");has(send("b[149]=(1,2,3)\r"),">>> ");has(send("print(b[149])\r"),"[1, 2, 3]");
+    has(send("exit()\r"),"終了しました");
+    send("echo reusable > /tmp/reuse\r");
+    has(send("cat /tmp/reuse\r"),"reusable\r\n");
+    send("rm /tmp/reuse\r");
+  }
   assert(!DataFlashBlockDevice::getInstance().misuse);
   std::cout<<tests<<" integrated sketch checks passed\n";
 }

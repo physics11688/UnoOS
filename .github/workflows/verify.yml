@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 5757b3b415dcde3b72526456500f2c736ae778a8
+          ref: 80c23ee6fe52965a87f30a5c8b8ee5c81febb8dd
           path: deps/UnoPython
           persist-credentials: false
       - run: make test roomy
@@ -20,6 +20,7 @@ jobs:
       - run: make test-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make sanitize-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make test-integrated UNOPYTHON_DIR=deps/UnoPython/UnoPython
+      - run: python3 tests/test_messages.py deps/UnoPython
       - run: make sanitize-integrated UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make test-remote UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make bench
@@ -86,7 +87,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: 5757b3b415dcde3b72526456500f2c736ae778a8
+          ref: 80c23ee6fe52965a87f30a5c8b8ee5c81febb8dd
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2

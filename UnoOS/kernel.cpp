@@ -111,7 +111,7 @@ constexpr int Fixed=Header+Nodes*(Meta+2), DataCapacity=BankBytes-Fixed;
 }
 #endif
 FileResult Kernel::loadText(const char* path,char* dst,size_t capacity,size_t& length){
- if(!path||!*path||!dst||!capacity||strlen(path)>=sizeof(pathBuf))return FileResult::InvalidPath;
+ if(!path||!*path||!dst||!capacity||strlen(path)>=PathBytes)return FileResult::InvalidPath;
  int i=resolve(path);if(i<0)return FileResult::Missing;if(nodes[i].dir)return FileResult::Directory;
  size_t n=nodes[i].length;if(n>=capacity)return FileResult::TooLarge;
  if(storageFault(i)){dst[0]=0;length=0;return FileResult::IoError;}
@@ -335,7 +335,7 @@ void Kernel::input(char c){
  if(shellUtf.have&&(u&0xc0)!=0x80)invalidInput=true;
  if(u<32||u==127)shellUtf.reset();
  if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=c=='\r';
- if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(invalidInput)error("invalid UTF-8 command");else if(overflow)error("line too long");else {line[len]=0;if(menuPage==4)menuName(line);else {if(!menuSelect(line)){remember();execute(line);}}}len=cursor=0;line[0]=0;overflow=invalidInput=false;historyAt=HistoryBytes;if(!ed.active&&!script.active&&!runtimeActive)prompt();return;}
+ if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(invalidInput)error("invalid UTF-8 command");else if(overflow)error("line too long");else {line[len]=0;if(menuPage==4)menuName(line);else {if(!menuSelect(line)){remember();execute(line);}}}len=cursor=0;if(!runtimeActive)line[0]=0;overflow=invalidInput=false;historyAt=HistoryBytes;if(!ed.active&&!script.active&&!runtimeActive)prompt();return;}
  if(c==3||c==21){shellEsc=0;len=cursor=0;line[0]=0;overflow=invalidInput=false;historyAt=HistoryBytes;if(c==3){h.output("^C\r\n");if(menuPage==4){menuPage=3;showMenu();}prompt();}else shellDraw();return;}
  if(invalidInput)return;
  if(c==27){shellEsc=1;shellSeqLen=0;return;}
@@ -362,7 +362,7 @@ void Kernel::input(char c){
  if(c==4){erase(cursor,utf8::next(line,len,cursor));return;}
  if(c==8||c==127){if(cursor)erase(utf8::prev(line,len,cursor),cursor);return;}
  if(u<32)return;
- int r=shellUtf.feed(c);if(r<0)invalidInput=true;if(r!=1)return;size_t n=strlen(shellUtf.buf);if(len+n>=sizeof(line)){overflow=true;h.output("\a");return;}
+ int r=shellUtf.feed(c);if(r<0)invalidInput=true;if(r!=1)return;size_t n=strlen(shellUtf.buf);if(len+n>=LineBytes){overflow=true;h.output("\a");return;}
  bool atEnd=cursor==len;memmove(line+cursor+n,line+cursor,len-cursor+1);memcpy(line+cursor,shellUtf.buf,n);len+=n;cursor=utf8::ceilBoundary(line,len,cursor+n);
  if(atEnd&&utf8::cells(line,0,len)<=shellCols-2u)h.output(shellUtf.buf);else shellDraw();
 }
@@ -371,7 +371,7 @@ void Kernel::run(const char*s){autorunPending=false;if(runtimeActive){error("run
 void Kernel::execute(char*s){
  commandError=false;
  shell::ParsedLine parsed;
- if(const char* message=parsed.parse(s,pathBuf,sizeof(pathBuf))){error(message);return;}
+ if(const char* message=parsed.parse(s,pathBuf,PathBytes)){error(message);return;}
  const int argc=parsed.argc;
  if(!argc)return;
  char** argv=parsed.argv;

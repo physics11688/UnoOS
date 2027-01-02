@@ -354,7 +354,7 @@ void Kernel::scriptTick(){
  if(script.steps>=MaxSteps){stopScript("実行行数の上限 (10000) に達しました");return;}
  script.steps++;
  size_t n=0;bool tooLong=false;script.row++;
- while(script.pos<size){char c=fileByte(script.node,script.pos++);if(!c){stopScript("保存データを読み込めません。先生に相談してください。");return;}if(c=='\n')break;if(c=='\r'&&(script.pos==size||fileByte(script.node,script.pos)=='\n'))continue;if(n+1<sizeof(line))line[n++]=c;else tooLong=true;}
+ while(script.pos<size){char c=fileByte(script.node,script.pos++);if(!c){stopScript("保存データを読み込めません。先生に相談してください。");return;}if(c=='\n')break;if(c=='\r'&&(script.pos==size||fileByte(script.node,script.pos)=='\n'))continue;if(n+1<LineBytes)line[n++]=c;else tooLong=true;}
  if(n&&line[n-1]=='\r')n--;
  line[n]=0;
  if(tooLong||!utf8::valid(line,n,true)||strchr(line,'\r')){fmt("エラー: %u行目の長さまたは文字が無効です。\r\n",(unsigned)script.row);stopScript("エラーで停止");return;}

@@ -133,13 +133,15 @@ UNOは小さなボードなので、大きさに限りがあります。PicoとE
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 5757b3b415dcde3b72526456500f2c736ae778a8
+git -C ../UnoPython checkout 80c23ee6fe52965a87f30a5c8b8ee5c81febb8dd
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
 git -C ../KakisuteApp checkout db06416f3c26d83b6a05d9f3714af7638c49e72e
 python3 tools/build_app.py
 ```
 
 UNO R4 WiFi の統合版は専用の Arduino Core 1.6.0 を使います。標準の USB 接続は ESP32-S3 経由です。3 本の UART と A4・A5 の I²C コントローラを残し、UnoPython が使わないネイティブ USB、Wire1、I²C のターゲット動作を省きます。専用ツールチェーンだけが変更対象です。比較用に従来構成を作る場合は `python3 tools/build_integrated.py --standard-core` を実行します。`--official-radio` も従来構成です。
+
+統合版では、Python が停止している間だけ VM のバイト配列領域をシェル入力、出力先パス、エディタの取り消し履歴に使います。日本語の案内はビルド時に辞書圧縮し、表示時にスタック上の 64 バイトのバッファで復元します。
 
 これで作ると、書き込めるのはArduinoだけです。PicoとESP32のファームウェアは `tools/build_micropython.py` で作り、`--boards build/boards` を付けて入れます（[くわしく](docs/boards.md#自分でビルドする)）。
 
