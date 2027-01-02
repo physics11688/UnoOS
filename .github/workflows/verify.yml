@@ -115,6 +115,6 @@ jobs:
           ram = int(re.findall(r"Global variables use (\d+) bytes", text)[-1])
           print(f"Flash {flash}, static RAM {ram} bytes")
           official = "${{ matrix.options }}" != ""
-          assert flash <= (225000 if official else 188999), "Flash budget exceeded"
-          assert ram <= (22500 if official else 16383), "RAM budget exceeded; the interpreter needs the rest as stack"
+          assert flash <= (225000 if official else 179999), "Flash budget exceeded"
+          assert ram <= (22500 if official else 14999), "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE

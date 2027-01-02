@@ -10,7 +10,7 @@ UnoOSとUnoPythonを1つのファームウェアにしたものです。ボー�
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 56a3d254bbcf258bb41dd3ed271843569adc10c1
+git -C ../UnoPython checkout 9afa004d886b6393aac45d0bcd000863c60aae27
 ```
 
 ボードをUSBでつなぎ、UnoOSのフォルダで使っているOSの行を実行します。ボードを探し、ビルドして書き込みます。初回は固定版の開発ツールをUnoPythonの `build/` に取得するため時間がかかります。
@@ -82,14 +82,14 @@ UnoOS                (メニュー、シェル、micro、FlashFS、入力の排�
 - `RuntimeHost::longBegin / longAdd / longEnd / longSave`: 作業領域に入らないプログラムを、ファームウェアの後ろの空きFlashへ順に書き、コピーせずに実行・保存します（下の「長いプログラム」）。
 - `RuntimeHost::readText / writeText`: 長さ付きUTF-8テキストの読み書き。データFlashの生アクセスは提供しません。Pythonの `open()` は未対応です。
 
-## サイズ（Wi-Fi＋BLE版、500行対応前の参考値）
+## サイズ（Wi-Fi＋BLE版、500行対応）
 
 | | プログラムFlash | 静的RAM |
 |---|---:|---:|
-| 標準 | 192,788 B | 19,404 B |
-| 公式無線ライブラリ版（`--official-radio`） | 211,444 B | 21,328 B |
+| 標準 | 173,824 B | 14,972 B |
+| 公式無線ライブラリ版（`--official-radio`） | 216,516 B | 20,676 B |
 
-公式ツールチェーン（Renesas Core 1.6.0）での自動ビルドの実測です。残りをスタックとヒープで共有します。
+[Ubuntu での自動ビルド](https://github.com/physics11688/UnoOS/actions/runs/53314215151)（Renesas Core 1.6.0）での測定値です。標準の軽量構成は D11・D12・D13 の専用 SPI0 を使用します。別の端子配置や SCI 経由の SPI が必要な場合は、ビルド時に `--standard-core` を指定して Core の汎用処理を残してください。残りをスタックとヒープで共有します。
 
 **実機では未確認です。** Ctrl+C、保存、無線、長時間動作はPC上の模擬ボードでのテストだけです。
 
