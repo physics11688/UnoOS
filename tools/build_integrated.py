@@ -52,6 +52,8 @@ def main():
     if not args.standard_core and "--official-radio" not in rest:
         from pack_messages import pack
         pack(sketch)
+        from pack_errors import pack_errors
+        pack_errors(sketch)
     print(f"Sketch: {sketch}", flush=True)
     if not args.assemble_only:
         if not args.standard_core and "--official-radio" not in rest:

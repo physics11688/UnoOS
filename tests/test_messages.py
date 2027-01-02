@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from build_integrated import assemble
 from pack_messages import CALL, encode, literal, message, pack
+from pack_errors import pack_errors
 
 python = Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as temp:
@@ -20,9 +21,15 @@ with tempfile.TemporaryDirectory() as temp:
     checks = ['Serial.tx.clear(); uno::packedOutput(board,' + literal(table[message(m)]) +
               '); assert(Serial.tx == (' + m[1] + '));' for m in calls]
     assert checks
+    positions = pack_errors(sketch)
+    assert positions and 'KeyboardInterrupt' not in positions
+    checks.append('const char dynamic[]="raised by user"; assert(UnoDiagnostic().text(dynamic)==dynamic);')
+    checks.extend(f'assert(!strcmp(UnoDiagnostic().text(unoErrors+{pos}),{literal(msg.encode())}));'
+                  for msg, pos in positions.items())
+    print(len(positions), "packed diagnostics", flush=True)
     test = (ROOT/"tests/test_integrated.cpp").read_text(encoding="utf8")
     test = test.replace("../integration/", "").replace("int main(){",
-        '#include "UnoMessages.h"\nint main(){\n' + '\n'.join(checks) + '\nSerial.tx.clear();\n')
+        '#include "UnoDiagnostic.h"\n#include "UnoMessages.h"\nint main(){\n' + '\n'.join(checks) + '\nSerial.tx.clear();\n')
     (sketch/"check.cpp").write_text(test, encoding="utf8")
     exe = Path(temp)/"check"
     subprocess.run(["g++", "-std=c++17", "-O2", "-DUNOPYTHON_R4_COMPACT=1",
