@@ -133,13 +133,13 @@ UNOは小さなボードなので、大きさに限りがあります。PicoとE
 
 ```sh
 git clone https://github.com/physics11688/UnoPython.git ../UnoPython
-git -C ../UnoPython checkout 4d12c91827bb5444e65eb774af0a100451e6c7de
+git -C ../UnoPython checkout cde5492d86b9a59012a0b1a80b4a4bdbc465327c
 git clone https://github.com/physics11688/KakisuteApp.git ../KakisuteApp
 git -C ../KakisuteApp checkout db06416f3c26d83b6a05d9f3714af7638c49e72e
 python3 tools/build_app.py
 ```
 
-UNO R4 WiFi の統合版は専用の Arduino Core 1.6.0 を使います。標準の USB 接続は ESP32-S3 経由です。3 本の UART と A4・A5 の I²C コントローラを残し、UnoPython が使わないネイティブ USB、Wire1、I²C のターゲット動作を省きます。専用ツールチェーンだけが変更対象です。比較用に従来構成を作る場合は `python3 tools/build_integrated.py --standard-core` を実行します。`--official-radio` も従来構成です。
+UNO R4 WiFi の統合版は専用の Arduino Core 1.6.0 を使います。標準の USB 接続は ESP32-S3 経由です。3 本の UART と A4・A5 の I²C コントローラを残し、UnoPython が使わないネイティブ USB、Wire1、I²C のターゲット動作を省きます。UnoOS のファイル操作には Flash を直接使い、Core 側の Storage 診断出力と POSIX ファイル用の管理領域を省きます。専用ツールチェーンだけが変更対象です。比較用に従来構成を作る場合は `python3 tools/build_integrated.py --standard-core` を実行します。`--official-radio` も従来構成です。
 
 統合版では、Python が停止している間だけ VM のバイト配列領域をシェル入力、出力先パス、エディタの取り消し履歴に使います。内訳は順に192、96、864バイトです。日本語の案内はビルド時に辞書圧縮し、表示時にスタック上の 64 バイトのバッファで復元します。エディタの状態表示は従来の書式出力と同じ 256 バイトの領域で復元し、画面幅に合わせます。UnoPython の固定エラー文もビルド時に圧縮します。例外の分類、変数への代入、表示の際にスタック上の 80 バイトで復元します。ユーザーが raise で渡す文字列と KeyboardInterrupt はそのまま扱います。
 
