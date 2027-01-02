@@ -1,0 +1,31 @@
+name: R4 footprint
+on:
+  push:
+    branches: [codex/r4-footprint]
+permissions:
+  contents: read
+jobs:
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: physics11688/UnoPython
+          ref: f363205d3b0eebae4c948878d479e9c412101568
+          path: deps/UnoPython
+          persist-credentials: false
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Inspect linked R4 size
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno"
+          nm=$(find "$RUNNER_TEMP/uno" -name arm-none-eabi-nm | head -1)
+          elf=build/firmware/combined/UnoOSPython.ino.elf
+          "$nm" -SC --size-sort --radix=d "$elf" > "$RUNNER_TEMP/sizes"
+          grep -E ' [bBdD] ' "$RUNNER_TEMP/sizes" | tail -55
+          grep -E ' [tTrR] ' "$RUNNER_TEMP/sizes" | tail -60
