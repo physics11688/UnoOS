@@ -460,25 +460,26 @@ void Kernel::command(int ac,char**av,int commandId){
  const auto id=commandId<0?findCommand(av[0]):CommandId(commandId);
  const auto& spec=specs[id];
  if(spec.lo&&(ac<spec.lo||ac>spec.hi)){error("wrong number of arguments (see help)");return;}
- if(id==cmd_menu){menuPage=1;showMenu();}
- else if(id==cmd_guide){guide();}
- else if(id==cmd_sh){startScript(av[1]);}
- else if(id==cmd_python){startRuntime(ac==2?av[1]:nullptr);}
- else if(id==cmd_sleep||id==cmd_repeat||id==cmd_end||id==cmd_let||id==cmd_if||id==cmd_else||id==cmd_endif){scriptControl(ac,av);}
- else if(id==cmd_help){if(ac==1){message(ui::helpIntro,true);return;}
+ switch(id){
+ case cmd_menu:{menuPage=1;showMenu();} break;
+ case cmd_guide:{guide();} break;
+ case cmd_sh:{startScript(av[1]);} break;
+ case cmd_python:{startRuntime(ac==2?av[1]:nullptr);} break;
+ case cmd_sleep:case cmd_repeat:case cmd_end:case cmd_let:case cmd_if:case cmd_else:case cmd_endif:{scriptControl(ac,av);} break;
+ case cmd_help:{if(ac==1){message(ui::helpIntro,true);return;}
  if(!eq(av[1],"all")){error("usage: help [all]");return;}message(ui::helpAll,true);
- out(runtime?"python [FILE]: run FILE or start the REPL; /home/main.py runs at boot\r\n":"python: not included in this firmware\r\n");}
- else if(id==cmd_uname){if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out(version());}
- else if(id==cmd_uptime){fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
- else if(id==cmd_pwd){char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}
- else if(id==cmd_cd){int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;}
- else if(id==cmd_ls){int i=ac==2?resolve(av[1]):cwd;if(i<0){error("path not found");return;}if(!nodes[i].dir){fmt("%s\r\n",nodes[i].name);return;}if(i==child(0,"dev")){for(int p=0;p<=MaxPin;p++)if(pinOk(p))fmt("gpio%d\r\n",p);for(int p=0;analogOk(p);p++)fmt("adc%d\r\n",p);for(int p=0;p<=MaxPin;p++)if(pwmPin(p))fmt("pwm%d\r\n",p);return;}if(i==child(0,"proc")){out("version\r\nmeminfo\r\nuptime\r\n");return;}if(i==child(0,"bin")){out(commands);out("\r\n");return;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i)fmt("%s%s\r\n",nodes[j].name,nodes[j].dir?"/":"");}
- else if(id==cmd_micro||id==cmd_nano){editOpen(av[1],id==cmd_nano);}
- else if(id==cmd_cat){readFile(av[1]);}
- else if(id==cmd_cp||id==cmd_mv){transfer(av[1],av[2],id==cmd_mv);}
- else if(id==cmd_history){unsigned index=1;for(size_t p=0;p<historyUsed;p+=strlen(history+p)+1)fmt("%u %s\r\n",index++,history+p);}
- else if(id==cmd_wc){int i=regularFile(av[1]);if(i<0)return;unsigned lines=0,words=0;bool inWord=false;for(size_t j=0;j<nodes[i].length;j++){unsigned char ch=fileByte(i,j);if(!ch){error("file read failed");return;}lines+=ch=='\n';bool space=isspace(ch);if(!space&&!inWord)words++;inWord=!space;}fmt("%u %u %u %s\r\n",lines,words,(unsigned)nodes[i].length,av[1]);}
- else if(id==cmd_grep){
+ out(runtime?"python [FILE]: run FILE or start the REPL; /home/main.py runs at boot\r\n":"python: not included in this firmware\r\n");} break;
+ case cmd_uname:{if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out(version());} break;
+ case cmd_uptime:{fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);} break;
+ case cmd_pwd:{char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);} break;
+ case cmd_cd:{int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;} break;
+ case cmd_ls:{int i=ac==2?resolve(av[1]):cwd;if(i<0){error("path not found");return;}if(!nodes[i].dir){fmt("%s\r\n",nodes[i].name);return;}if(i==child(0,"dev")){for(int p=0;p<=MaxPin;p++)if(pinOk(p))fmt("gpio%d\r\n",p);for(int p=0;analogOk(p);p++)fmt("adc%d\r\n",p);for(int p=0;p<=MaxPin;p++)if(pwmPin(p))fmt("pwm%d\r\n",p);return;}if(i==child(0,"proc")){out("version\r\nmeminfo\r\nuptime\r\n");return;}if(i==child(0,"bin")){out(commands);out("\r\n");return;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i)fmt("%s%s\r\n",nodes[j].name,nodes[j].dir?"/":"");} break;
+ case cmd_micro:case cmd_nano:{editOpen(av[1],id==cmd_nano);} break;
+ case cmd_cat:{readFile(av[1]);} break;
+ case cmd_cp:case cmd_mv:{transfer(av[1],av[2],id==cmd_mv);} break;
+ case cmd_history:{unsigned index=1;for(size_t p=0;p<historyUsed;p+=strlen(history+p)+1)fmt("%u %s\r\n",index++,history+p);} break;
+ case cmd_wc:{int i=regularFile(av[1]);if(i<0)return;unsigned lines=0,words=0;bool inWord=false;for(size_t j=0;j<nodes[i].length;j++){unsigned char ch=fileByte(i,j);if(!ch){error("file read failed");return;}lines+=ch=='\n';bool space=isspace(ch);if(!space&&!inWord)words++;inWord=!space;}fmt("%u %u %u %s\r\n",lines,words,(unsigned)nodes[i].length,av[1]);} break;
+ case cmd_grep:{
   bool numbered=ac==4&&eq(av[1],"-n");if(!(ac==3||numbered)){error("usage: grep [-n] TEXT FILE");return;}
   const char* pattern=av[numbered?2:1];size_t n=strlen(pattern);int i=regularFile(av[numbered?3:2]);if(i<0)return;
   // KMP prefix table: each source byte is read once, even for long repeated patterns.
@@ -495,29 +496,30 @@ void Kernel::command(int ac,char**av,int commandId){
     start=j+1;lineNo++;k=0;match=!n;
    }
   }
- }
- else if(id==cmd_head||id==cmd_tail){
+ } break;
+ case cmd_head:case cmd_tail:{
   long n=10;if(ac!=2&&(ac!=4||!eq(av[1],"-n")||!number(av[2],0,FileBytes,n))){error("usage: head/tail [-n N] FILE");return;}
   int i=regularFile(av[ac-1]);if(i<0||!n)return;size_t length=nodes[i].length;
   if(id==cmd_head){size_t end=0;while(end<length&&n){char c=fileByte(i,end++);if(!c){error("file read failed");return;}if(c=='\n')n--;}readRange(i,0,end);}
   else{size_t start=length;if(start){char c=fileByte(i,start-1);if(!c){error("file read failed");return;}if(c=='\n')start--;}while(start&&n){char c=fileByte(i,--start);if(!c){error("file read failed");return;}if(c=='\n'&&!--n){start++;break;}}readRange(i,start,length);}
+ } break;
+ case cmd_echo:{for(int i=1;i<ac;i++){if(i>1)out(" ");out(av[i]);}out(captureOn?"\n":"\r\n");} break;
+ case cmd_mkdir:case cmd_touch:{int p;char b[NameBytes];if(!parentOf(av[1],p,b)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only path");return;}int i=child(p,b);if(id==cmd_touch&&i>=0&&!nodes[i].dir)return;int created=create(p,b,id==cmd_mkdir);if(created<0)error("already exists or filesystem full");else if(!added(created)){nodes[created]=Node{};error("flash full, locked or write failed");}} break;
+ case cmd_rm:{int i=resolve(av[1]);if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")){error("missing or protected path");return;}for(int p=cwd;;p=nodes[p].parent){if(p==i){error("current directory or ancestor");return;}if(!p)break;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i){error("directory not empty");return;}if(!erased(i))error("flash full, locked or write failed");} break;
+ case cmd_ps:{out("PID  STATE     JOB       TICKS\r\n1    RUNNING   shell     -\r\n");for(auto&t:tasks)if(t.used)fmt("%-4u WAITING   %-9s %lu\r\n",(unsigned)t.pid,t.kind==1?"blink":"counter",(unsigned long)t.count);} break;
+ case cmd_spawn:{if(ac<2){error("usage: spawn blink PIN MS | spawn counter MS");return;}long p=0,ms=0;bool blink=eq(av[1],"blink");if(blink){if(ac!=4||!number(av[2],0,MaxPin,p)||!pinOk(p)||!number(av[3],10,86400000,ms)){error("usage: spawn blink PIN MS (10..86400000)");return;}for(auto&t:tasks)if(t.used&&t.kind==1&&t.pin==p){error("pin already used by blink job");return;}}else if(!eq(av[1],"counter")||ac!=3||!number(av[2],10,86400000,ms)){error("usage: spawn counter MS (10..86400000)");return;}for(auto&t:tasks)if(!t.used){bool unique;do{if(nextPid<2)nextPid=2;unique=true;for(auto&x:tasks)if(x.used&&x.pid==nextPid)unique=false;if(!unique)nextPid++;}while(!unique);t=Task{};t.used=1;t.pid=nextPid++;t.kind=blink?1:2;t.pin=p;t.interval=ms;t.due=h.now()+ms;if(blink){h.mode(p,1);h.digital(p,0);}fmt("[%u]\r\n",(unsigned)t.pid);return;}error("task table full");} break;
+ case cmd_kill:{long pid;if(!number(av[1],2,255,pid)){error("invalid PID");return;}for(auto&t:tasks)if(t.used&&t.pid==pid){if(t.kind==1)h.digital(t.pin,0);t=Task{};return;}error("PID not found");} break;
+ case cmd_free:{readFile("/proc/meminfo");out("Free RAM not measured; includes neither core nor stack usage.\r\n");} break;
+ case cmd_df:{storageInfo();} break;
+ case cmd_gpio:{long p,v;if(!number(av[1],0,MaxPin,p)||!pinOk(p)){error(pinError);return;}if(ac==2){fmt("%d\r\n",h.digital(p));return;}if(eq(av[2],"in"))h.mode(p,0);else if(eq(av[2],"out"))h.mode(p,1);else if(eq(av[2],"pullup"))h.mode(p,2);else if(number(av[2],0,1,v)){h.mode(p,1);h.digital(p,v);}else error("GPIO expects 0|1|in|out|pullup");} break;
+ case cmd_adc:{long p;if(number(av[1],0,255,p)&&analogOk(p))fmt("%d\r\n",h.analog(p));else error(adcError);} break;
+ case cmd_pwm:{long p,v;if(!number(av[1],0,MaxPin,p)||!pwmPin(p)||!number(av[2],0,255,v)){error(pwmError);return;}h.mode(p,1);h.pwm(p,v);} break;
+ case cmd_save:{if(save())out("Snapshot saved (already persistent)\r\n");else error("flash locked or write failed; previous snapshot kept");} break;
+ case cmd_load:{if(load()){cwd=0;out("Snapshot restored\r\n");}else error("no valid snapshot");} break;
+ case cmd_format:{if(ac!=2||!eq(av[1],"YES")){error("format YES erases all files");return;}formatAll();} break;
+ case cmd_reboot:{out("Rebooting...\r\n");h.reboot();} break;
+ case cmd_clear:{out("\x1b[2J\x1b[H");} break;
+ case cmd_unknown:{error("command not found");if(!script.active)message(ui::helpHint,true);}
  }
- else if(id==cmd_echo){for(int i=1;i<ac;i++){if(i>1)out(" ");out(av[i]);}out(captureOn?"\n":"\r\n");}
- else if(id==cmd_mkdir||id==cmd_touch){int p;char b[NameBytes];if(!parentOf(av[1],p,b)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only path");return;}int i=child(p,b);if(id==cmd_touch&&i>=0&&!nodes[i].dir)return;int created=create(p,b,id==cmd_mkdir);if(created<0)error("already exists or filesystem full");else if(!added(created)){nodes[created]=Node{};error("flash full, locked or write failed");}}
- else if(id==cmd_rm){int i=resolve(av[1]);if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")){error("missing or protected path");return;}for(int p=cwd;;p=nodes[p].parent){if(p==i){error("current directory or ancestor");return;}if(!p)break;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i){error("directory not empty");return;}if(!erased(i))error("flash full, locked or write failed");}
- else if(id==cmd_ps){out("PID  STATE     JOB       TICKS\r\n1    RUNNING   shell     -\r\n");for(auto&t:tasks)if(t.used)fmt("%-4u WAITING   %-9s %lu\r\n",(unsigned)t.pid,t.kind==1?"blink":"counter",(unsigned long)t.count);}
- else if(id==cmd_spawn){if(ac<2){error("usage: spawn blink PIN MS | spawn counter MS");return;}long p=0,ms=0;bool blink=eq(av[1],"blink");if(blink){if(ac!=4||!number(av[2],0,MaxPin,p)||!pinOk(p)||!number(av[3],10,86400000,ms)){error("usage: spawn blink PIN MS (10..86400000)");return;}for(auto&t:tasks)if(t.used&&t.kind==1&&t.pin==p){error("pin already used by blink job");return;}}else if(!eq(av[1],"counter")||ac!=3||!number(av[2],10,86400000,ms)){error("usage: spawn counter MS (10..86400000)");return;}for(auto&t:tasks)if(!t.used){bool unique;do{if(nextPid<2)nextPid=2;unique=true;for(auto&x:tasks)if(x.used&&x.pid==nextPid)unique=false;if(!unique)nextPid++;}while(!unique);t=Task{};t.used=1;t.pid=nextPid++;t.kind=blink?1:2;t.pin=p;t.interval=ms;t.due=h.now()+ms;if(blink){h.mode(p,1);h.digital(p,0);}fmt("[%u]\r\n",(unsigned)t.pid);return;}error("task table full");}
- else if(id==cmd_kill){long pid;if(!number(av[1],2,255,pid)){error("invalid PID");return;}for(auto&t:tasks)if(t.used&&t.pid==pid){if(t.kind==1)h.digital(t.pin,0);t=Task{};return;}error("PID not found");}
- else if(id==cmd_free){readFile("/proc/meminfo");out("Free RAM not measured; includes neither core nor stack usage.\r\n");}
- else if(id==cmd_df){storageInfo();}
- else if(id==cmd_gpio){long p,v;if(!number(av[1],0,MaxPin,p)||!pinOk(p)){error(pinError);return;}if(ac==2){fmt("%d\r\n",h.digital(p));return;}if(eq(av[2],"in"))h.mode(p,0);else if(eq(av[2],"out"))h.mode(p,1);else if(eq(av[2],"pullup"))h.mode(p,2);else if(number(av[2],0,1,v)){h.mode(p,1);h.digital(p,v);}else error("GPIO expects 0|1|in|out|pullup");}
- else if(id==cmd_adc){long p;if(number(av[1],0,255,p)&&analogOk(p))fmt("%d\r\n",h.analog(p));else error(adcError);}
- else if(id==cmd_pwm){long p,v;if(!number(av[1],0,MaxPin,p)||!pwmPin(p)||!number(av[2],0,255,v)){error(pwmError);return;}h.mode(p,1);h.pwm(p,v);}
- else if(id==cmd_save){if(save())out("Snapshot saved (already persistent)\r\n");else error("flash locked or write failed; previous snapshot kept");}
- else if(id==cmd_load){if(load()){cwd=0;out("Snapshot restored\r\n");}else error("no valid snapshot");}
- else if(id==cmd_format){if(ac!=2||!eq(av[1],"YES")){error("format YES erases all files");return;}formatAll();}
- else if(id==cmd_reboot){out("Rebooting...\r\n");h.reboot();}
- else if(id==cmd_clear){out("\x1b[2J\x1b[H");}
- else {error("command not found");if(!script.active)message(ui::helpHint,true);}
 }
 }
