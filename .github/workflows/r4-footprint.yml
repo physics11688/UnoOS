@@ -28,13 +28,15 @@ jobs:
           elf=build/firmware/combined/UnoOSPython.ino.elf
           core="$RUNNER_TEMP/uno/data/packages/arduino/hardware/renesas_uno/1.6.0"
           cd "$core"
-          sed -n '244,350p' cores/arduino/usb/USB.cpp
+          sed -n '180,225p;380,454p;543,578p' libraries/Wire/Wire.cpp
+          grep -nE 'is_sci|is_master|SCI_I2C|IIC_SLAVE' libraries/Wire/Wire.cpp
+          sha256sum libraries/Wire/Wire.cpp libraries/WiFiS3/src/WiFi.cpp cores/arduino/usb/{USB,SerialUSB}.cpp variants/UNOWIFIR4/pinmux.inc
           sed -n '103,145p' cores/arduino/main.cpp
           sed -n '194,216p' variants/UNOWIFIR4/pinmux.inc
           sed -n '218,274p' libraries/Wire/Wire.cpp
           grep -rnE '__USB|SerialUSB|tud_|serialEventRun|usb_' cores/arduino/*.cpp variants/UNOWIFIR4/*.cpp | head -50 || true
           grep -n 'ifdef\|ifndef\|serialEvent' cores/arduino/usb/SerialUSB.cpp
-          sed -i '/^TwoWire Wire1(/d;s/if(is_master)/if(true)/g' libraries/Wire/Wire.cpp
+          sed -i '/^TwoWire Wire1(/d;s/if(is_master)/if(true)/g;s/if *(is_sci)/if(false)/g' libraries/Wire/Wire.cpp
           sed -i '/^CWifi WiFi;/d' libraries/WiFiS3/src/WiFi.cpp
           for src in cores/arduino/usb/{USB,SerialUSB}.cpp; do
             sed -i '1i#ifndef NO_USB' "$src"
@@ -43,4 +45,4 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           sed -i 's/flags = \[\]/flags = ["-fbuiltin"]/' deps/UnoPython/tools/build.py
           python3 tools/build_integrated.py --unopython deps/UnoPython --toolchain "$RUNNER_TEMP/uno" --output build/trial
-          "$nm" -SC --size-sort --radix=d build/trial/combined/UnoOSPython.ino.elf | grep -E ' [bBdD] ' | tail -30
+          "$nm" -SC --size-sort --radix=d build/trial/combined/UnoOSPython.ino.elf | grep -E 'SCI_I2C|IIC_MASTER|IIC_SLAVE|SerialUSB|UART[123]_' | tail -35
