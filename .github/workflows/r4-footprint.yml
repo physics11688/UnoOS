@@ -29,3 +29,16 @@ jobs:
           "$nm" -SC --size-sort --radix=d "$elf" > "$RUNNER_TEMP/sizes"
           grep -E ' [bBdD] ' "$RUNNER_TEMP/sizes" | tail -55
           grep -E ' [tTrR] ' "$RUNNER_TEMP/sizes" | tail -60
+          core="$RUNNER_TEMP/uno/data/packages/arduino/hardware/renesas_uno/1.6.0"
+          cd "$core"
+          grep -nE 'UART[123]|Serial[123]|WIRE|Wire1|SERIAL_' variants/UNOWIFIR4/pins_arduino.h || true
+          grep -nE 'UART[123]|Serial[123]|UART _|Wire1|Wire\(' cores/arduino/Serial.cpp libraries/Wire/Wire.cpp || true
+          grep -nE 'WiFiClass WiFi|WiFi\.|WiFiClass::WiFiClass|Serial[123]' libraries/WiFiS3/src/{WiFi,Modem}.cpp || true
+          grep -r -nE 'rns_storage_dbg_buf|_UART3_|Serial3|Serial2' cores/arduino variants/UNOWIFIR4 --include='*.cpp' --include='*.h' --include='*.c' | head -50 || true
+          grep -E '^compiler.(c|cpp|c.elf).flags' platform.txt
+          cd "$GITHUB_WORKSPACE"
+          for opt in "-fno-inline-small-functions -fno-inline-functions" "-flto-partition=one -fno-inline-small-functions -fno-inline-functions -fno-ipa-cp -fno-ipa-sra -fno-tree-switch-conversion"; do
+            echo "Variant $opt"
+            sed "s/link = \"-flto -Os /link = \"-flto -Os $opt /" deps/UnoPython/tools/build.py > deps/UnoPython/tools/size.py
+            python3 deps/UnoPython/tools/size.py --sketch build/UnoOSPython --toolchain "$RUNNER_TEMP/uno" --output build/variant
+          done
