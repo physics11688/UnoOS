@@ -119,8 +119,8 @@ void Kernel::showMenu(){
   char b[96];path(browserDir,b,sizeof(b));fmt("\r\n===== ファイル: %s =====\r\n",b);
   unsigned index=0;
   for(int i=1;i<Nodes;i++)if(nodes[i].used&&nodes[i].parent==browserDir){
-   index++;if(nodes[i].dir)fmt(" %2u  %s/\r\n",index,nodes[i].name);
-   else fmt(" %2u  %s (%u B)\r\n",index,nodes[i].name,(unsigned)nodes[i].length);
+   index++;if(nodes[i].dir)fmt(" %2u  %s/\r\n",index,nodeName(i).text);
+   else fmt(" %2u  %s (%u B)\r\n",index,nodeName(i).text,(unsigned)nodes[i].length);
   }
   if(!index)h.output(" まだファイルがありません。\r\n");
   h.output(" N  新しいファイル\r\n 0  戻る\r\n番号で開く・編集、Nで新規作成。\r\n");
@@ -221,7 +221,7 @@ void Kernel::menuChoice(unsigned choice){
   unsigned index=0;
   for(int i=1;i<Nodes;i++)if(nodes[i].used&&nodes[i].parent==browserDir&&++index==choice){
    if(nodes[i].dir){browserDir=i;showMenu();return;}
-   char b[96];if(menuFilePath(nodes[i].name,b)){editOpen(b,false,nullptr,simpleUI);if(!ed.active)showMenu();}return;
+   char b[96];if(menuFilePath(nodeName(i).text,b)){editOpen(b,false,nullptr,simpleUI);if(!ed.active)showMenu();}return;
   }
  }
  if(menuPage==5){
@@ -354,7 +354,7 @@ void Kernel::scriptTick(){
  if(script.steps>=MaxSteps){stopScript("実行行数の上限 (10000) に達しました");return;}
  script.steps++;
  size_t n=0;bool tooLong=false;script.row++;
- while(script.pos<size){char c=fileByte(script.node,script.pos++);if(!c){stopScript("保存データを読み込めません。先生に相談してください。");return;}if(c=='\n')break;if(c=='\r'&&(script.pos==size||fileByte(script.node,script.pos)=='\n'))continue;if(n+1<sizeof(line))line[n++]=c;else tooLong=true;}
+ while(script.pos<size){char c=fileByte(script.node,script.pos++);if(!c){stopScript("保存データを読み込めません。先生に相談してください。");return;}if(c=='\n')break;if(c=='\r'&&(script.pos==size||fileByte(script.node,script.pos)=='\n'))continue;if(n+1<LineBytes)line[n++]=c;else tooLong=true;}
  if(n&&line[n-1]=='\r')n--;
  line[n]=0;
  if(tooLong||!utf8::valid(line,n,true)||strchr(line,'\r')){fmt("エラー: %u行目の長さまたは文字が無効です。\r\n",(unsigned)script.row);stopScript("エラーで停止");return;}

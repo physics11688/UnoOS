@@ -18,47 +18,70 @@ uint8_t colorToken(const char* s,size_t n,size_t i,Syntax lang,size_t& end){
  else if(word(c)){while(j<n&&word(s[j]))++j;if(c>='0'&&c<='9')color=3;else if(j-i<30){char token[32];token[0]=' ';memcpy(token+1,s+i,j-i);token[j-i+1]=' ';token[j-i+2]=0;if(strstr(keywords,token))color=4;}}
  end=j;return color;
 }
-const char* jaStatus(const char* s){
+#ifndef UNO_STATUS
+#define UNO_STATUS(text) text
+#endif
+const char* jaStatus(const char* s,char (&decoded)[256]){
+ (void)decoded;
  static const struct {const char* en;const char* ja;} messages[]={
-  {"New file","新しいファイルです。文字を入力して保存しましょう。"},
-  {"File opened","ファイルを開きました。自由に編集できます。"},
-  {"Starter program","数字を変えてみよう。保存したらメニューの5で実行。"},
-  {"Written to FlashFS (persistent)","保存しました。電源を切っても残ります。"},
-  {"No changes; already saved","変更はありません。保存済みです。"},
-  {"File full; edit not made","文字数の上限です。不要な文字を削除してください。"},
-  {"Invalid path; not saved","名前が無効です。保存できませんでした。"},
-  {"Filesystem full; not saved","ファイル数の上限です。保存できませんでした。"},
-  {"Is a directory; not saved","フォルダに保存できません。"},
-  {"Flash full, locked or write failed; not saved","容量不足・書込み不可です。先生に相談してください。"},
-  {"Exit cancelled","終了を取り消しました。"},
-  {"Cancelled","取り消しました。"},
-  {"Undo","元に戻しました。"},{"Redo","やり直しました。"},
-  {"No more undo","これ以上元に戻せません。"},{"No more redo","これ以上やり直せません。"},
-  {"Undo limit reached; older edits unavailable","元に戻せる回数の上限です。"},
-  {"Empty search","検索する文字を入力してください。"},{"Not found","見つかりませんでした。"},
-  {"Match selected; Ctrl+N next","見つかりました。Ctrl+Nで次を検索。"},
-  {"Enter a valid line number","正しい行番号を入力してください。"},{"Line not found","指定した行はありません。"},
-  {"Line selected","指定の行へ移動しました。"},
-  {"Commands: save, quit, indent, help","コマンド: save (保存), quit (終了), indent (自動字下げ切替), help (ヘルプ)"},
-  {"Unknown editor command","そのコマンドはありません。"},
-  {"Line cut","行を切り取りました。"},{"Pasted","貼り付けました。"},
-  {"Clipboard full; select less text","コピーする範囲を小さくしてください。"},
-  {"Clipboard takes space; Ctrl+K clears it","クリップボードに空きが必要です。Ctrl+Kで消去できます。"},
-  {"Clipboard takes space; Ctrl+O saves, reopen to clear","クリップボードを空にするには保存して開き直してください。"},
-  {"Clipboard cleared","クリップボードを空にしました。"},
-  {"Pasting","貼り付け中…"},{"Paste complete","貼り付けました。"},
-  {"Paste stopped; capacity or invalid input","容量上限または無効な文字で停止しました。残りは入りませんでした。"},
-  {"Paste cancelled","貼り付けを中止しました。"},
-  {"Autoindent on","自動インデントを有効にしました。"},
-  {"Autoindent off","自動インデントを無効にしました。"},
-  {"Pasted; clipboard cleared to fit","貼り付けました（容量確保のためコピー内容を消去）。"},
-  {"Undo; clipboard cleared to fit","元に戻しました（容量確保のためコピー内容を消去）。"},
-  {"Redo; clipboard cleared to fit","やり直しました（容量確保のためコピー内容を消去）。"},
-  {"Cut","切り取りました。"},{"Copied to editor clipboard","エディタ内にコピーしました。"},
-  {"Line duplicated","行を複製しました。"},{"Invalid UTF-8 input ignored","無効な文字を無視しました。"}
+  {"New file",UNO_STATUS("新しいファイルです。文字を入力して保存しましょう。")},
+  {"File opened",UNO_STATUS("ファイルを開きました。自由に編集できます。")},
+  {"Starter program",UNO_STATUS("数字を変えてみよう。保存したらメニューの5で実行。")},
+  {"Written to FlashFS (persistent)",UNO_STATUS("保存しました。電源を切っても残ります。")},
+  {"No changes; already saved",UNO_STATUS("変更はありません。保存済みです。")},
+  {"File full; edit not made",UNO_STATUS("文字数の上限です。不要な文字を削除してください。")},
+  {"Invalid path; not saved",UNO_STATUS("名前が無効です。保存できませんでした。")},
+  {"Filesystem full; not saved",UNO_STATUS("ファイル数の上限です。保存できませんでした。")},
+  {"Is a directory; not saved",UNO_STATUS("フォルダに保存できません。")},
+  {"Flash full, locked or write failed; not saved",UNO_STATUS("容量不足・書込み不可です。先生に相談してください。")},
+  {"Exit cancelled",UNO_STATUS("終了を取り消しました。")},
+  {"Cancelled",UNO_STATUS("取り消しました。")},
+  {"Undo",UNO_STATUS("元に戻しました。")},{"Redo",UNO_STATUS("やり直しました。")},
+  {"No more undo",UNO_STATUS("これ以上元に戻せません。")},{"No more redo",UNO_STATUS("これ以上やり直せません。")},
+  {"Undo limit reached; older edits unavailable",UNO_STATUS("元に戻せる回数の上限です。")},
+  {"Empty search",UNO_STATUS("検索する文字を入力してください。")},{"Not found",UNO_STATUS("見つかりませんでした。")},
+  {"Match selected; Ctrl+N next",UNO_STATUS("見つかりました。Ctrl+Nで次を検索。")},
+  {"Enter a valid line number",UNO_STATUS("正しい行番号を入力してください。")},{"Line not found",UNO_STATUS("指定した行はありません。")},
+  {"Line selected",UNO_STATUS("指定の行へ移動しました。")},
+  {"Commands: save, quit, indent, help",UNO_STATUS("コマンド: save (保存), quit (終了), indent (自動字下げ切替), help (ヘルプ)")},
+  {"Unknown editor command",UNO_STATUS("そのコマンドはありません。")},
+  {"Line cut",UNO_STATUS("行を切り取りました。")},{"Pasted",UNO_STATUS("貼り付けました。")},
+  {"Clipboard full; select less text",UNO_STATUS("コピーする範囲を小さくしてください。")},
+  {"Clipboard takes space; Ctrl+K clears it",UNO_STATUS("クリップボードに空きが必要です。Ctrl+Kで消去できます。")},
+  {"Clipboard takes space; Ctrl+O saves, reopen to clear",UNO_STATUS("クリップボードを空にするには保存して開き直してください。")},
+  {"Clipboard cleared",UNO_STATUS("クリップボードを空にしました。")},
+  {"Pasting",UNO_STATUS("貼り付け中…")},{"Paste complete",UNO_STATUS("貼り付けました。")},
+  {"Paste stopped; capacity or invalid input",UNO_STATUS("容量上限または無効な文字で停止しました。残りは入りませんでした。")},
+  {"Paste cancelled",UNO_STATUS("貼り付けを中止しました。")},
+  {"Autoindent on",UNO_STATUS("自動インデントを有効にしました。")},
+  {"Autoindent off",UNO_STATUS("自動インデントを無効にしました。")},
+  {"Pasted; clipboard cleared to fit",UNO_STATUS("貼り付けました（容量確保のためコピー内容を消去）。")},
+  {"Undo; clipboard cleared to fit",UNO_STATUS("元に戻しました（容量確保のためコピー内容を消去）。")},
+  {"Redo; clipboard cleared to fit",UNO_STATUS("やり直しました（容量確保のためコピー内容を消去）。")},
+  {"Cut",UNO_STATUS("切り取りました。")},{"Copied to editor clipboard",UNO_STATUS("エディタ内にコピーしました。")},
+  {"Line duplicated",UNO_STATUS("行を複製しました。")},{"Invalid UTF-8 input ignored",UNO_STATUS("無効な文字を無視しました。")}
  };
- for(const auto& m:messages)if(!strcmp(s,m.en))return m.ja;
+ for(const auto& m:messages)if(!strcmp(s,m.en)){
+#ifdef UNOOS_PACKED_STATUS
+  const char* cursor=m.ja;
+  packedChunk(cursor,decoded,sizeof(decoded));
+  return decoded;
+#else
+  return m.ja;
+#endif
+ }
  return s;
+}
+// Reuse the old 256-byte formatting budget for both decoding and clipping.
+void printStatus(HAL& h,const char* status,bool guided,bool clip){
+ char buf[256];
+ const char* msg=guided?jaStatus(status,buf):status;
+ if(clip){
+  size_t n=utf8::atCell(msg,0,strlen(msg),68);
+  if(n>=sizeof(buf))n=sizeof(buf)-1;
+  if(msg!=buf)memcpy(buf,msg,n);
+  buf[n]=0;h.output(buf);
+ }else{h.output(msg);h.output("\r\n");}
 }
 // A hash is only a fast negative test. A match is always verified bytewise.
 uint32_t textHash(const char* data,size_t n){uint32_t c=2166136261u;for(size_t i=0;i<n;i++)c=(c^uint8_t(data[i]))*16777619u;return c;}
@@ -75,8 +98,12 @@ size_t Kernel::editEnd(size_t p) const {while(p<ed.size&&work[p]!='\n')++p;retur
 void Kernel::editReset(){ed.~Editor();new (&ed) Editor();work[0]=0;}
 void Kernel::editOpen(const char* file,bool nano,const char* starter,bool simple){
  int p;char name[NameBytes];if(!parentOf(file,p,name)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only editor path");return;}
- int n=child(p,name);if(n>=0&&nodes[n].dir){error("is a directory");return;}
- editReset();ed.nano=nano;ed.simple=simple;strcpy(pathBuf,file);len=cursor=0;line[0]=0;overflow=false;shellEsc=shellSeqLen=0;shellUtf.reset();
+ int n=child(p,name);
+#if !UNOOS_FILES
+ if(bank>=0&&!h.storeSize()){error("file read failed");return;}
+#endif
+ if(n>=0&&nodes[n].dir){error("is a directory");return;}
+ editReset();ed.nano=nano;ed.simple=simple;strcpy(pathBuf(),file);len=cursor=0;line[0]=0;overflow=false;shellEsc=shellSeqLen=0;shellUtf.reset();
  if(n>=0){
   // Read the known length once; a failed read is never an empty/truncated file.
   bool cr=false;
@@ -108,7 +135,7 @@ void Kernel::editDraw(const char* status){
  if(col<ed.left)ed.left=col;
  if(col>=ed.left+Width)ed.left=col-Width+1;
  bool full=!ed.screenValid||ed.screenTop!=ed.top||ed.screenLeft!=ed.left||ed.selecting||ed.screenSelection;
- h.output("\x1b[?25l\x1b[H\x1b[7m\x1b[2K");fmt(" UnoOS %s  ",ed.nano?"nano":"micro");char title[96];size_t titleLen=utf8::atCell(pathBuf,0,strlen(pathBuf),43);memcpy(title,pathBuf,titleLen);title[titleLen]=0;fmt("%s%s",title,ed.dirty?" *":"");h.output("\x1b[0m\r\n");
+ h.output("\x1b[?25l\x1b[H\x1b[7m\x1b[2K");fmt(" UnoOS %s  ",ed.nano?"nano":"micro");char title[96];size_t titleLen=utf8::atCell(pathBuf(),0,strlen(pathBuf()),43);memcpy(title,pathBuf(),titleLen);title[titleLen]=0;fmt("%s%s",title,ed.dirty?" *":"");h.output("\x1b[0m\r\n");
  size_t p=0,r=0;while(r<ed.top&&p<ed.size){if(work[p++]=='\n')++r;}bool exists=r==ed.top;
  size_t lo=ed.pos<ed.anchor?ed.pos:ed.anchor,hi=ed.pos>ed.anchor?ed.pos:ed.anchor;
  for(size_t i=0;i<Height;++i){
@@ -117,7 +144,7 @@ void Kernel::editDraw(const char* status){
    if(exists){size_t end=editEnd(p);if(end<ed.size)p=end+1;else exists=false;}continue;
   }
   if(!full)fmt("\x1b[%u;1H",unsigned(i+2));
-  h.output("\x1b[2K");if(exists){if(!ed.nano)fmt("\x1b[90m%3u \x1b[0m",unsigned(ed.top+i+1));size_t end=editEnd(p);if(utf8::cells(work,p,end)>ed.left){Syntax lang=ed.nano?Plain:syntax(pathBuf);size_t tokenEnd=0;uint8_t color=0;
+  h.output("\x1b[2K");if(exists){if(!ed.nano)fmt("\x1b[90m%3u \x1b[0m",unsigned(ed.top+i+1));size_t end=editEnd(p);if(utf8::cells(work,p,end)>ed.left){Syntax lang=ed.nano?Plain:syntax(pathBuf());size_t tokenEnd=0;uint8_t color=0;
       size_t j=p,cell=0,runStart=0,runEnd=0;int lastColor=-1;bool lastSel=false;
       auto flush=[&]{if(runEnd>runStart){char last=work[runEnd];work[runEnd]=0;h.output(work+runStart);work[runEnd]=last;runStart=runEnd;}};
       while(j<end){
@@ -142,7 +169,7 @@ void Kernel::editDraw(const char* status){
  const char* label=guided?(ed.mode==1?"検索":ed.mode==3?"行番号":"コマンド"):(ed.mode==1?"Find":ed.mode==3?"Go to line":"Command");
  if(ed.confirm)h.output(guided?"未保存の変更があります。Y 保存 / N 破棄 / C 戻る":"Save changes? Y Yes / N No / C Cancel");
  else if(ed.mode)fmt("%s: %s",label,line);
- else if(*status){const char* msg=guided?jaStatus(status):status;fmt("%.*s",(int)utf8::atCell(msg,0,strlen(msg),68),msg);}
+ else if(*status)printStatus(h,status,guided,true);
  else if(guided)h.output("Ctrl+F 検索  Ctrl+G 行移動  Ctrl+Z 元に戻す");
  else if(ed.nano)h.output("^O Save  ^X Exit  ^K Cut Line  ^U Paste");
  else h.output("^S Save  ^Q Quit  ^F Find  ^G Line  ^Z Undo  ^Y Redo");
@@ -161,18 +188,18 @@ bool Kernel::editRecord(size_t a,size_t b,const char* t,size_t n,size_t cursor,c
  // ends the group, and the fixed undo pool still bounds memory.
  if(coalesce&&ed.typing&&a==b&&ed.historySize&&ed.undoUsed+inserted<=UndoBytes){
   auto& last=ed.history[ed.historySize-1];
-  if(size_t(last.at)+last.inserted==a){copyInsert(ed.undo+ed.undoUsed,t,n,prefix);ed.undoUsed+=inserted;last.inserted+=inserted;last.after=cursor;return true;}
+  if(size_t(last.at)+last.inserted==a){copyInsert(undoStorage()+ed.undoUsed,t,n,prefix);ed.undoUsed+=inserted;last.inserted+=inserted;last.after=cursor;return true;}
  }
  size_t bytes=b-a+inserted;
  if(bytes>UndoBytes){ed.historySize=ed.historyIndex=0;ed.undoUsed=0;ed.undoLost=true;return false;}
  while(ed.historySize&&(ed.historySize==UndoSteps||ed.undoUsed+bytes>UndoBytes)){
   size_t drop=ed.history[0].removed+ed.history[0].inserted;
-  memmove(ed.undo,ed.undo+drop,ed.undoUsed-drop);ed.undoUsed-=drop;
+  memmove(undoStorage(),undoStorage()+drop,ed.undoUsed-drop);ed.undoUsed-=drop;
   for(unsigned i=1;i<ed.historySize;i++){ed.history[i-1]=ed.history[i];ed.history[i-1].offset-=drop;}
   --ed.historySize;--ed.historyIndex;
  }
  auto& h=ed.history[ed.historySize++];h.offset=ed.undoUsed;h.at=a;h.removed=b-a;h.inserted=inserted;h.before=ed.pos;h.after=cursor;
- memcpy(ed.undo+ed.undoUsed,work+a,b-a);copyInsert(ed.undo+ed.undoUsed+b-a,t,n,prefix);ed.undoUsed+=bytes;ed.historyIndex=ed.historySize;return true;
+ memcpy(undoStorage()+ed.undoUsed,work+a,b-a);copyInsert(undoStorage()+ed.undoUsed+b-a,t,n,prefix);ed.undoUsed+=bytes;ed.historyIndex=ed.historySize;return true;
 }
 // Most keystrokes change length or hash. Do not read Flash unless the
 // normalized size and RAM hash match; then verify exactly (no collision risk).
@@ -197,9 +224,9 @@ void Kernel::editUndo(bool redo){
  ed.typing=false;
  if((redo&&ed.historyIndex>=ed.historySize)||(!redo&&!ed.historyIndex)){editDraw(redo?"No more redo":ed.undoLost?"Undo limit reached; older edits unavailable":"No more undo");return;}
  auto& h=ed.history[redo?ed.historyIndex++:--ed.historyIndex];size_t a=h.at,old=redo?h.removed:h.inserted,n=redo?h.inserted:h.removed;
- editMark(a,a+old,ed.undo+h.offset+(redo?h.removed:0),n);
+ editMark(a,a+old,undoStorage()+h.offset+(redo?h.removed:0),n);
  bool clear=ed.size-old+n+1+ed.cutSize>FileBytes;if(clear)ed.cutSize=0;
- memmove(work+a+n,work+a+old,ed.size-a-old+1);memcpy(work+a,ed.undo+h.offset+(redo?h.removed:0),n);ed.size=ed.size-old+n;ed.pos=redo?h.after:h.before;ed.selecting=false;editDirty();editDraw(clear?(redo?"Redo; clipboard cleared to fit":"Undo; clipboard cleared to fit"):(redo?"Redo":"Undo"));
+ memmove(work+a+n,work+a+old,ed.size-a-old+1);memcpy(work+a,undoStorage()+h.offset+(redo?h.removed:0),n);ed.size=ed.size-old+n;ed.pos=redo?h.after:h.before;ed.selecting=false;editDirty();editDraw(clear?(redo?"Redo; clipboard cleared to fit":"Undo; clipboard cleared to fit"):(redo?"Redo":"Undo"));
 }
 bool Kernel::editReplace(size_t a,size_t b,const char* t,size_t n,size_t cursor,char prefix,bool coalesce){
  size_t inserted=n+(prefix?1:0);
@@ -244,7 +271,7 @@ bool Kernel::editCopy(size_t a,size_t b,bool cut){
 }
 bool Kernel::editInsert(const char* t,size_t n,char prefix,bool coalesce){size_t a=ed.pos,b=ed.pos;if(ed.selecting){a=ed.anchor<ed.pos?ed.anchor:ed.pos;b=ed.anchor>ed.pos?ed.anchor:ed.pos;}return editReplace(a,b,t,n,a+n+(prefix?1:0),prefix,coalesce);}
 bool Kernel::editSave(){
- int p;char name[NameBytes];if(!parentOf(pathBuf,p,name)){editDraw("Invalid path; not saved");return false;}
+ int p;char name[NameBytes];if(!parentOf(pathBuf(),p,name)){editDraw("Invalid path; not saved");return false;}
  int n=child(p,name);if(n>=0&&nodes[n].dir){editDraw("Is a directory; not saved");return false;}
  ed.typing=false;
  if(n>=0&&n==ed.savedNode&&!ed.dirty){if(storageFault(n)){editDraw("Flash full, locked or write failed; not saved");return false;}if(ed.simple)h.output("変更はありません。保存済みです。\r\n");else editDraw("No changes; already saved");return true;}
@@ -261,14 +288,14 @@ void Kernel::editFind(){
 // Line-oriented editor for Arduino IDE Serial Monitor; no escape sequences or
 // Ctrl+S/Q are required. It reuses the existing file, history and shell buffers.
 void Kernel::editLineDraw(const char* status){
- if(*status)fmt("%s\r\n",jaStatus(status));
+ if(*status)printStatus(h,status,true,false);
  if(ed.mode==1){h.output("追加する1行を入力してEnter（空行も追加できます）。\r\n");return;}
  if(ed.mode==2||ed.mode==4){h.output(ed.mode==2?"変更する行番号 (0で戻る) > ":"削除する行番号 (0で戻る) > ");return;}
  if(ed.mode==3){h.output("新しい行の内容を入力してEnter > ");return;}
  if(ed.mode==5){h.output("未保存の変更があります。1 保存 / 2 破棄 / 0 戻る > ");return;}
  size_t total=0;for(size_t p=0;p<ed.size;){size_t b=editEnd(p);total++;p=b<ed.size?b+1:b;}
  if(ed.top>=total)ed.top=0;
- fmt("\r\n===== かんたん編集: %s =====\r\n",pathBuf);
+ fmt("\r\n===== かんたん編集: %s =====\r\n",pathBuf());
  fmt("%s | %u/%u B\r\n",ed.dirty?"未保存":ed.savedNode<0?"新規":"保存済み",(unsigned)ed.size,(unsigned)FileBytes-1);
  size_t row=0;for(size_t a=0;a<ed.size;){
   size_t b=editEnd(a);
@@ -338,7 +365,7 @@ void Kernel::editLineInput(char c){
  if(c==8||c==127){if(len){size_t p=utf8::prev(line,len,len),w=utf8::cells(line,p,len);len=p;line[len]=0;while(w--)h.output("\b \b");}return;}
  if(u<32)return;
  int r=shellUtf.feed(c);if(r!=1)return;
- size_t n=strlen(shellUtf.buf);if(len+n>=sizeof(line)){overflow=true;return;}
+ size_t n=strlen(shellUtf.buf);if(len+n>=LineBytes){overflow=true;return;}
  memcpy(line+len,shellUtf.buf,n+1);len+=n;h.output(shellUtf.buf);
 }
 void Kernel::editInput(char c){

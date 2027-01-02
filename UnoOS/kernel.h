@@ -18,7 +18,12 @@ enum class CommandId : uint8_t;
 #if UNOOS_FILES
 constexpr int Nodes=120, FileBytes=16384, UndoBytes=8192, UndoSteps=32, NameBytes=64, HistoryBytes=1024;
 #else
-constexpr int Nodes=24, FileBytes=2048, UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, HistoryBytes=256;
+#ifdef UNOPYTHON_R4_COMPACT
+constexpr int UndoBytes=864;
+#else
+constexpr int UndoBytes=UNOOS_ROOMY?2048:512;
+#endif
+constexpr int Nodes=24, FileBytes=2048, UndoSteps=5, NameBytes=24, HistoryBytes=256;
 #endif
 constexpr int BankBytes=4096, BlockBytes=1024, Tasks=8, LineBytes=192, QueryBytes=64;
 // Room for long programs, seen as a window of blocks that ends where the Flash
@@ -77,7 +82,8 @@ constexpr char pinError[]="digital pin must be 0..13", adcError[]="ADC channel m
 struct Node { uint32_t length; char name[NameBytes]; uint8_t used:1,dir:1,stored:1; uint8_t parent; };
 static_assert(Nodes<=127,"signed 8-bit node index");
 #else
-struct Node { uint16_t offset,length; char name[NameBytes]; uint8_t used:1,dir:1,parent:5; };
+struct Node { uint16_t offset,length,nameAt; uint8_t initial; uint8_t used:1,dir:1,parent:5; };
+static_assert(sizeof(Node)==8,"FlashFS index size");
 static_assert(Nodes<=32,"five-bit node index");
 #endif
 struct Task { uint32_t interval,due,count; uint8_t pid,pin; uint8_t used:1,kind:2,state:1; };
@@ -121,11 +127,27 @@ class Kernel : private RuntimeHost {
   FileResult storeText(const char*,const char*,size_t,bool=false);
   FileResult storeAt(int,const char*,const char*,size_t,bool);
   Node nodes[Nodes]{};
+  struct Name {char text[NameBytes];};
+  Name nodeName(int i) const;
+#if !UNOOS_FILES
+  // A transaction introduces at most one new or renamed path component.
+  Name pendingName{};
+  void stageName(int i,const char* text);
+#endif
   uint32_t generation=0, settingsEpoch=0;
   Task tasks[Tasks]{};
   uint32_t started=0;
   uint8_t cwd=0, nextPid=2;
-  char line[LineBytes]{}, history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
+  static constexpr int PathBytes=96;
+#ifdef UNOPYTHON_R4_COMPACT
+  // History survives Python. Line, redirection path and undo data do not.
+  char *const line;
+#else
+  char line[LineBytes+PathBytes+UndoBytes]{};
+#endif
+  char* pathBuf(){return line+LineBytes;}
+  char* undoStorage(){return pathBuf()+PathBytes;}
+  char history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
   uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[12]{};
   bool overflow=false, invalidInput=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
   void shellDraw(); void remember(); void recall(bool); void complete();
@@ -139,7 +161,7 @@ class Kernel : private RuntimeHost {
   void startScript(const char*,bool=false); void scriptTick();
   void stopScript(const char*);
   void scriptControl(int,char**); bool scriptDirective(char*); bool scriptValue(const char*,int32_t&); bool scriptAssign(const char*,int32_t); bool scriptExpand(int,char**);
-  char pathBuf[96]{}; uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
+  uint16_t captured=0; bool captureOn=false, captureFull=false, commandError=false;
   void out(const char*); void fmt(const char*,...); void error(const char*);
   int child(int,const char*) const; int resolve(const char*) const;
   bool parentOf(const char*,int&,char*) const; int create(int,const char*,bool);
@@ -178,7 +200,7 @@ class Kernel : private RuntimeHost {
     bool screenValid=false, screenSelection=false;
     uint16_t screenTop=0, screenLeft=0, dirtyFirst=0xffff, dirtyLast=0;
     uint16_t queryLen=0, cutSize=0, savedSize=0; uint32_t savedHash=0;
-    EditState history[UndoSteps]{}; char undo[UndoBytes]{};
+    EditState history[UndoSteps]{};
     uint16_t undoUsed=0; uint8_t historySize=0, historyIndex=0; int8_t savedNode=-1;
   } ed;
   char* clipboard(){return work+FileBytes-ed.cutSize;}
@@ -190,7 +212,13 @@ class Kernel : private RuntimeHost {
   size_t editStart(size_t) const; size_t editEnd(size_t) const;
   void execute(char*); void command(CommandId,int,char**); void prompt();
 public:
+#ifdef UNOPYTHON_R4_COMPACT
+  static constexpr int IdleBytes=LineBytes+PathBytes+UndoBytes;
+  Kernel(HAL& hal,LanguageRuntime& app,char* storage)
+    :h(hal),runtime(&app),line(storage){}
+#else
   explicit Kernel(HAL& hal,LanguageRuntime* app=nullptr):h(hal),runtime(app){}
+#endif
   void boot(); void tick(); void input(char); void run(const char*);
   // Text files for the firmware's own settings, at any time.
   FileResult settings(const char* path,char* dst,size_t capacity,size_t& length){return loadText(path,dst,capacity,length);}

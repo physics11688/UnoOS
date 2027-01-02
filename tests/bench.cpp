@@ -14,7 +14,7 @@ struct Meter : uno::HAL {
  void digital(int p,int v)override{pins[p]=v;} int analog(int)override{return 512;}
  void pwm(int p,int v)override{pins[p]=v;}void reboot()override{}
  int storeSize()override{return sizeof(mem);}
- uint8_t loadByte(int p)override{assert(p>=0&&p<storeSize());reads++;if((p&~63)!=cache){cache=p&~63;cacheMisses++;}return mem[p];}
+ uint8_t loadByte(int p)override{assert(p>=0&&p<storeSize());reads++;if((p&~31)!=cache){cache=p&~31;cacheMisses++;}return mem[p];}
  bool eraseBlock(int p)override{assert(p>=0&&p%1024==0&&p+1024<=storeSize());erases++;cache=-1;memset(mem+p,255,1024);return true;}
  bool programBlock(int p,const uint8_t*data)override{assert(p>=0&&p%1024==0&&p+1024<=storeSize());programs++;cache=-1;for(int i=0;i<1024;i++){if(mem[p+i]!=255)return false;mem[p+i]=data[i];}return true;}
  void show(const char* label)const{std::printf("%-18s reads=%u cache64=%u calls=%u bytes=%u erase=%u program=%u\n",label,reads,cacheMisses,calls,bytes,erases,programs);}

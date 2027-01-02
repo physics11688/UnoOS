@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: f363205d3b0eebae4c948878d479e9c412101568
+          ref: 84c8565a92085a5622386bf313c7cfd812ca6ca1
           path: deps/UnoPython
           persist-credentials: false
       - run: make test roomy
@@ -20,6 +20,7 @@ jobs:
       - run: make test-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make sanitize-unopython UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make test-integrated UNOPYTHON_DIR=deps/UnoPython/UnoPython
+      - run: python3 tests/test_messages.py deps/UnoPython
       - run: make sanitize-integrated UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make test-remote UNOPYTHON_DIR=deps/UnoPython/UnoPython
       - run: make bench
@@ -86,7 +87,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: physics11688/UnoPython
-          ref: f363205d3b0eebae4c948878d479e9c412101568
+          ref: 84c8565a92085a5622386bf313c7cfd812ca6ca1
           path: deps/UnoPython
           persist-credentials: false
       - uses: arduino/setup-arduino-cli@v2
@@ -99,6 +100,11 @@ jobs:
         run: |
           set -o pipefail
           python tools/build_integrated.py --unopython deps/UnoPython ${{ matrix.options }} 2>&1 | tee build.log
+      - name: Show largest linked functions on UNO R4
+        if: matrix.os == 'ubuntu-latest' && matrix.options == ''
+        run: |
+          nm=$(find deps/UnoPython/build/arduino-toolchain/data/packages -name arm-none-eabi-nm -type f -print -quit)
+          "$nm" -S -C --size-sort build/firmware/combined/*.elf | grep -E ' [Tt] ' | tail -60
       - name: Enforce the size budget
         run: |
           python - <<'PYCODE'
@@ -109,6 +115,6 @@ jobs:
           ram = int(re.findall(r"Global variables use (\d+) bytes", text)[-1])
           print(f"Flash {flash}, static RAM {ram} bytes")
           official = "${{ matrix.options }}" != ""
-          assert flash <= (225000 if official else 206000), "Flash budget exceeded"
-          assert ram <= (22500 if official else 20000), "RAM budget exceeded; the interpreter needs the rest as stack"
+          assert flash <= (225000 if official else 188999), "Flash budget exceeded"
+          assert ram <= (22500 if official else 16383), "RAM budget exceeded; the interpreter needs the rest as stack"
           PYCODE

@@ -26,7 +26,7 @@ sanitize:
 	$(CXX) $(SAN) -IUnoOS $(CORE) tests/test_runtime.cpp -o test_runtime_san
 	ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 ./test_runtime_san
 # The integrated sketch on fake board headers from the UnoPython checkout.
-SKETCH_COMMON = -DUNOOS_PROGRAM_FLASH='"../tests/flash_fake.h"' -DUNOPYTHON_RADIO=0 -DUNOPYTHON_SMALL_MATH=1 -IUnoOS -Iintegration -I"$(UNOPYTHON_DIR)" -I"$(UNOPYTHON_DIR)/../tests/stubs" $(CORE) $(PY_CPP)
+SKETCH_COMMON = -DUNOPYTHON_R4_COMPACT=1 -DUNOOS_PROGRAM_FLASH='"../tests/flash_fake.h"' -DUNOPYTHON_RADIO=0 -DUNOPYTHON_SMALL_MATH=1 -IUnoOS -Iintegration -I"$(UNOPYTHON_DIR)" -I"$(UNOPYTHON_DIR)/../tests/stubs" $(CORE) $(PY_CPP)
 SKETCH_SRC = $(SKETCH_COMMON) tests/test_integrated.cpp
 test-integrated:
 	$(CXX) -std=c++17 -O2 $(SKETCH_SRC) -o test_integrated
