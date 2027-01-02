@@ -1,4 +1,6 @@
 #include "kernel.h"
+#include "commands.h"
+#include "shell_parse.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,7 +13,6 @@ static bool number(const char* s,long lo,long hi,long& n) {
   char* e; errno=0; n=strtol(s,&e,10); return !errno&&!*e&&n>=lo&&n<=hi;
 }
 static bool eq(const char*a,const char*b){return strcmp(a,b)==0;}
-static const char commands[]="menu guide sh python help uname uptime pwd ls cd cat echo mkdir touch rm cp mv grep wc head tail history micro nano ps spawn kill free df gpio adc pwm save load format reboot clear";
 static bool validName(const char*s){return *s&&strlen(s)<NameBytes&&!eq(s,".")&&!eq(s,"..")&&!strchr(s,'/')&&utf8::valid(s,strlen(s));}
 static int pinName(const char* p,const char* prefix,int max){ size_t n=strlen(prefix); long v; return !strncmp(p,prefix,n)&&number(p+n,0,max,v)?int(v):-1; }
 void Kernel::out(const char*s){if(!captureOn){h.output(s);return;}size_t n=strlen(s); if(n>=sizeof(work)-captured){captureFull=true;return;}memcpy(work+captured,s,n+1);captured+=n;}
@@ -300,10 +301,18 @@ void Kernel::complete(){
   return;
  }
  size_t common=0;const char* first=nullptr;unsigned count=0;
- for(const char* p=commands;*p;){size_t n=strcspn(p," ");if(n>=len&&!strncmp(p,line,len)){if(!first){first=p;common=n;}else{size_t j=0;while(j<common&&j<n&&first[j]==p[j])j++;common=j;}count++;}p+=n;if(*p)p++;}
+ for(const auto& entry : shell::commands){
+  if(!(entry.flags & shell::Complete))continue;
+  const char* p=entry.name;
+  size_t n=strlen(p);if(n>=len&&!strncmp(p,line,len)){if(!first){first=p;common=n;}else{size_t j=0;while(j<common&&j<n&&first[j]==p[j])j++;common=j;}count++;}
+ }
  if(!count)return;
  if(common>len||count==1){memcpy(line+len,first+len,common-len);len=common;if(count==1&&len+1<LineBytes)line[len++]=' ';line[len]=0;cursor=len;shellDraw();}
- else{h.output("\r\n");for(const char* p=commands;*p;){size_t n=strcspn(p," ");if(n>=len&&!strncmp(p,line,len))fmt("%.*s ",(int)n,p);p+=n;if(*p)p++;}h.output("\r\n");shellDraw();}
+ else{h.output("\r\n");for(const auto& entry : shell::commands){
+  if(!(entry.flags & shell::Complete))continue;
+  const char* p=entry.name;
+  size_t n=strlen(p);if(n>=len&&!strncmp(p,line,len))fmt("%.*s ",(int)n,p);
+ }h.output("\r\n");shellDraw();}
 }
 void Kernel::tick(){if(autorunPending)autorunTick();if(runtimeActive){runtimeState(runtime->tick(),true);return;}uint32_t n=h.now();for(auto&t:tasks)if(t.used&&int32_t(n-t.due)>=0){t.due=n+t.interval;t.count++;if(t.kind==1){t.state=!t.state;h.digital(t.pin,t.state);}}if(script.active)scriptTick();}
 void Kernel::input(char c){
@@ -355,38 +364,57 @@ void Kernel::input(char c){
 void Kernel::run(const char*s){autorunPending=false;if(runtimeActive){error("runtime active; use Ctrl+C to stop");return;}if(script.active){error("script running; Ctrl+C to stop");return;}if(ed.active){error("editor active; use terminal input");return;}if(!utf8::valid(s,strlen(s))){error("invalid UTF-8 command");return;}if(strlen(s)>=LineBytes){error("line too long");return;}char b[LineBytes];strcpy(b,s);execute(b);}
 // Lexer with quote/escape support and one output redirection.
 void Kernel::execute(char*s){
- char* argv[16];int argc=0;char* w=s;bool red=false,append=false;pathBuf[0]=0;commandError=false;
- auto redirect=[&](){if(red){error("multiple redirects");return false;}red=true;if(*s=='>'){append=true;s++;}return true;};
- while(*s){
-  while(isspace((unsigned char)*s))s++;
-  if(!*s)break;
-  if(*s=='>'){s++;if(!redirect())return;continue;}
-  if(strchr("<|&;",*s)){error("operator not supported");return;}
-  if((red&&pathBuf[0])||(!red&&argc>=16)){error("too many arguments");return;}
-  char* start=w;char quote=0;
-  while(*s){char c=*s;if(!quote&&(isspace((unsigned char)c)||strchr("><|&;",c)))break;s++;
-   if(c=='\\'&&quote!='\''){if(!*s){error("trailing escape");return;}*w++=*s++;}
-   else if(c=='\''||c=='"'){if(!quote)quote=c;else if(quote==c)quote=0;else *w++=c;}
-   else *w++=c;
+ commandError=false;
+ shell::ParsedLine parsed;
+ if(const char* message=parsed.parse(s,pathBuf,sizeof(pathBuf))){error(message);return;}
+ const int argc=parsed.argc;
+ if(!argc)return;
+ char** argv=parsed.argv;
+ const bool red=parsed.red;
+ const auto* entry=shell::lookup(argv[0]);
+ if(script.active){
+  if(red||!entry||!(entry->flags & shell::Script)){
+   error("script: unsupported command or redirection");return;
   }
-  if(quote){error("unterminated quote");return;}
-  char delim=*s;if(delim)s++;*w++=0; // consume separator before writing the NUL
-  if(red){if(!*start||strlen(start)>=sizeof(pathBuf)){error("invalid redirect");return;}strcpy(pathBuf,start);}
-  else argv[argc++]=start;
-  if(!delim)break;
-  if(delim=='>'){if(!redirect())return;}
-  else if(strchr("<|&;",delim)){error("operator not supported");return;}
+  if(!scriptExpand(argc,argv))return;
+ }else menuPage=0;
+ if(red){
+  if(!entry||!entry->canRedirect(argc)){error("command cannot be redirected");return;}
+  captureOn=true;captured=0;work[0]=0;captureFull=false;
  }
- if(!argc){if(red)error("missing command");return;}if(red&&!pathBuf[0]){error("missing redirect target");return;}if(script.active&&(!scriptAllowed(argv[0],red)||!scriptExpand(argc,argv)))return;if(!script.active)menuPage=0;if(red){ // Only read-only output commands may be redirected.
- const char* allowed[]={"echo","cat","ls","pwd","uname","uptime","ps","free","df","help","adc","gpio","grep","wc","head","tail","history"};bool ok=false;for(auto x:allowed)if(eq(argv[0],x))ok=true;if(eq(argv[0],"gpio")&&argc!=2)ok=false;if(!ok){error("command cannot be redirected");return;}captureOn=true;captured=0;work[0]=0;captureFull=false;}
- command(argc,argv);captureOn=false;if(red&&!commandError){if(captureFull)error("redirect output exceeds file capacity");else writeFile(pathBuf,work,append);}}
-void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*s){return eq(c,s);};auto args=[&](int lo,int hi){if(ac<lo||ac>hi){error("wrong number of arguments (see help)");return false;}return true;};
- if(is("menu")){if(args(1,1)){menuPage=1;showMenu();}}
- else if(is("guide")){if(args(1,1))guide();}
- else if(is("sh")){if(args(2,2))startScript(av[1]);}
- else if(is("python")){if(args(1,2))startRuntime(ac==2?av[1]:nullptr);}
- else if(is("sleep")||is("repeat")||is("end")||is("let")||is("if")||is("else")||is("endif")){scriptControl(ac,av);}
- else if(is("help")){if(!args(1,2))return;if(ac==1){out(
+ command(entry?entry->id:CommandId::Unknown,argc,argv);
+ captureOn=false;
+ if(red&&!commandError){
+  if(captureFull)error("redirect output exceeds file capacity");
+  else writeFile(pathBuf,work,parsed.append);
+ }
+}
+void Kernel::command(CommandId id,int ac,char**av){
+ auto args=[&](int lo,int hi){if(ac<lo||ac>hi){error("wrong number of arguments (see help)");return false;}return true;};
+ switch(id){
+ case CommandId::Menu:
+  {if(args(1,1)){menuPage=1;showMenu();}}
+  break;
+ case CommandId::Guide:
+  {if(args(1,1))guide();}
+  break;
+ case CommandId::Sh:
+  {if(args(2,2))startScript(av[1]);}
+  break;
+ case CommandId::Python:
+  {if(args(1,2))startRuntime(ac==2?av[1]:nullptr);}
+  break;
+ case CommandId::Sleep:
+ case CommandId::Repeat:
+ case CommandId::End:
+ case CommandId::Let:
+ case CommandId::If:
+ case CommandId::Else:
+ case CommandId::Endif:
+  {scriptControl(ac,av);}
+  break;
+ case CommandId::Help:
+  {if(!args(1,2))return;if(ac==1){out(
  "はじめに: menu で日本語メニューを表示します。\r\n"
  "ファイル  ls /home | cat ファイル | micro ファイル\r\n"
  "移動      pwd | cd 場所 | mkdir 名前 | cp 元 先 | mv 元 先\r\n"
@@ -404,17 +432,49 @@ void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*
  "wc FILE | head/tail [-n N] FILE\r\n"
   "sh FILE: sleep MS; repeat N / end; let NAME = VALUE; if VALUE >= VALUE / else / endif\r\n");
  out(runtime?"python [FILE]: run FILE or start the REPL; /home/main.py runs at boot\r\n":"python: not included in this firmware\r\n");}
- else if(is("uname")){if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out(version());}
- else if(is("uptime")){if(args(1,1))fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
- else if(is("pwd")){if(!args(1,1))return;char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}
- else if(is("cd")){if(!args(1,2))return;int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;}
- else if(is("ls")){if(!args(1,2))return;int i=ac==2?resolve(av[1]):cwd;if(i<0){error("path not found");return;}if(!nodes[i].dir){fmt("%s\r\n",nodes[i].name);return;}if(i==child(0,"dev")){for(int p=0;p<=MaxPin;p++)if(pinOk(p))fmt("gpio%d\r\n",p);for(int p=0;analogOk(p);p++)fmt("adc%d\r\n",p);for(int p=0;p<=MaxPin;p++)if(pwmPin(p))fmt("pwm%d\r\n",p);return;}if(i==child(0,"proc")){out("version\r\nmeminfo\r\nuptime\r\n");return;}if(i==child(0,"bin")){out(commands);out("\r\n");return;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i)fmt("%s%s\r\n",nodes[j].name,nodes[j].dir?"/":"");}
- else if(is("micro")||is("nano")){if(args(2,2))editOpen(av[1],is("nano"));}
- else if(is("cat")){if(args(2,2))readFile(av[1]);}
- else if(is("cp")||is("mv")){if(args(3,3))transfer(av[1],av[2],is("mv"));}
- else if(is("history")){if(!args(1,1))return;unsigned index=1;for(size_t p=0;p<historyUsed;p+=strlen(history+p)+1)fmt("%u %s\r\n",index++,history+p);}
- else if(is("wc")){if(!args(2,2))return;int i=regularFile(av[1]);if(i<0)return;unsigned lines=0,words=0;bool inWord=false;for(size_t j=0;j<nodes[i].length;j++){unsigned char ch=fileByte(i,j);if(!ch){error("file read failed");return;}lines+=ch=='\n';bool space=isspace(ch);if(!space&&!inWord)words++;inWord=!space;}fmt("%u %u %u %s\r\n",lines,words,(unsigned)nodes[i].length,av[1]);}
- else if(is("grep")){
+  break;
+ case CommandId::Uname:
+  {if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out(version());}
+  break;
+ case CommandId::Uptime:
+  {if(args(1,1))fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
+  break;
+ case CommandId::Pwd:
+  {if(!args(1,1))return;char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}
+  break;
+ case CommandId::Cd:
+  {if(!args(1,2))return;int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;}
+  break;
+ case CommandId::Ls:
+  {if(!args(1,2))return;int i=ac==2?resolve(av[1]):cwd;if(i<0){error("path not found");return;}if(!nodes[i].dir){fmt("%s\r\n",nodes[i].name);return;}if(i==child(0,"dev")){for(int p=0;p<=MaxPin;p++)if(pinOk(p))fmt("gpio%d\r\n",p);for(int p=0;analogOk(p);p++)fmt("adc%d\r\n",p);for(int p=0;p<=MaxPin;p++)if(pwmPin(p))fmt("pwm%d\r\n",p);return;}if(i==child(0,"proc")){out("version\r\nmeminfo\r\nuptime\r\n");return;}if(i==child(0,"bin")){
+   bool first=true;
+   for(const auto& entry : shell::commands){
+    if(!(entry.flags & shell::Complete))continue;
+    if(!first)out(" ");
+    out(entry.name);
+    first=false;
+   }
+   out("\r\n");return;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i)fmt("%s%s\r\n",nodes[j].name,nodes[j].dir?"/":"");}
+  break;
+ case CommandId::Micro:
+ case CommandId::Nano:
+  {if(args(2,2))editOpen(av[1],id==CommandId::Nano);}
+  break;
+ case CommandId::Cat:
+  {if(args(2,2))readFile(av[1]);}
+  break;
+ case CommandId::Cp:
+ case CommandId::Mv:
+  {if(args(3,3))transfer(av[1],av[2],id==CommandId::Mv);}
+  break;
+ case CommandId::History:
+  {if(!args(1,1))return;unsigned index=1;for(size_t p=0;p<historyUsed;p+=strlen(history+p)+1)fmt("%u %s\r\n",index++,history+p);}
+  break;
+ case CommandId::Wc:
+  {if(!args(2,2))return;int i=regularFile(av[1]);if(i<0)return;unsigned lines=0,words=0;bool inWord=false;for(size_t j=0;j<nodes[i].length;j++){unsigned char ch=fileByte(i,j);if(!ch){error("file read failed");return;}lines+=ch=='\n';bool space=isspace(ch);if(!space&&!inWord)words++;inWord=!space;}fmt("%u %u %u %s\r\n",lines,words,(unsigned)nodes[i].length,av[1]);}
+  break;
+ case CommandId::Grep:
+  {
   bool numbered=ac==4&&eq(av[1],"-n");if(!(ac==3||numbered)){error("usage: grep [-n] TEXT FILE");return;}
   const char* pattern=av[numbered?2:1];size_t n=strlen(pattern);int i=regularFile(av[numbered?3:2]);if(i<0)return;
   // KMP prefix table: each source byte is read once, even for long repeated patterns.
@@ -432,28 +492,67 @@ void Kernel::command(int ac,char**av){const char*c=av[0];auto is=[&](const char*
    }
   }
  }
- else if(is("head")||is("tail")){
+  break;
+ case CommandId::Head:
+ case CommandId::Tail:
+  {
   long n=10;if(ac!=2&&(ac!=4||!eq(av[1],"-n")||!number(av[2],0,FileBytes,n))){error("usage: head/tail [-n N] FILE");return;}
   int i=regularFile(av[ac-1]);if(i<0||!n)return;size_t length=nodes[i].length;
-  if(is("head")){size_t end=0;while(end<length&&n){char c=fileByte(i,end++);if(!c){error("file read failed");return;}if(c=='\n')n--;}readRange(i,0,end);}
+  if(id==CommandId::Head){size_t end=0;while(end<length&&n){char c=fileByte(i,end++);if(!c){error("file read failed");return;}if(c=='\n')n--;}readRange(i,0,end);}
   else{size_t start=length;if(start){char c=fileByte(i,start-1);if(!c){error("file read failed");return;}if(c=='\n')start--;}while(start&&n){char c=fileByte(i,--start);if(!c){error("file read failed");return;}if(c=='\n'&&!--n){start++;break;}}readRange(i,start,length);}
  }
- else if(is("echo")){for(int i=1;i<ac;i++){if(i>1)out(" ");out(av[i]);}out(captureOn?"\n":"\r\n");}
- else if(is("mkdir")||is("touch")){if(!args(2,2))return;int p;char b[NameBytes];if(!parentOf(av[1],p,b)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only path");return;}int i=child(p,b);if(is("touch")&&i>=0&&!nodes[i].dir)return;int created=create(p,b,is("mkdir"));if(created<0)error("already exists or filesystem full");else if(!added(created)){nodes[created]=Node{};error("flash full, locked or write failed");}}
- else if(is("rm")){if(!args(2,2))return;int i=resolve(av[1]);if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")){error("missing or protected path");return;}for(int p=cwd;;p=nodes[p].parent){if(p==i){error("current directory or ancestor");return;}if(!p)break;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i){error("directory not empty");return;}if(!erased(i))error("flash full, locked or write failed");}
- else if(is("ps")){if(!args(1,1))return;out("PID  STATE     JOB       TICKS\r\n1    RUNNING   shell     -\r\n");for(auto&t:tasks)if(t.used)fmt("%-4u WAITING   %-9s %lu\r\n",(unsigned)t.pid,t.kind==1?"blink":"counter",(unsigned long)t.count);}
- else if(is("spawn")){if(ac<2){error("usage: spawn blink PIN MS | spawn counter MS");return;}long p=0,ms=0;bool blink=eq(av[1],"blink");if(blink){if(ac!=4||!number(av[2],0,MaxPin,p)||!pinOk(p)||!number(av[3],10,86400000,ms)){error("usage: spawn blink PIN MS (10..86400000)");return;}for(auto&t:tasks)if(t.used&&t.kind==1&&t.pin==p){error("pin already used by blink job");return;}}else if(!eq(av[1],"counter")||ac!=3||!number(av[2],10,86400000,ms)){error("usage: spawn counter MS (10..86400000)");return;}for(auto&t:tasks)if(!t.used){bool unique;do{if(nextPid<2)nextPid=2;unique=true;for(auto&x:tasks)if(x.used&&x.pid==nextPid)unique=false;if(!unique)nextPid++;}while(!unique);t=Task{};t.used=1;t.pid=nextPid++;t.kind=blink?1:2;t.pin=p;t.interval=ms;t.due=h.now()+ms;if(blink){h.mode(p,1);h.digital(p,0);}fmt("[%u]\r\n",(unsigned)t.pid);return;}error("task table full");}
- else if(is("kill")){long pid;if(!args(2,2))return;if(!number(av[1],2,255,pid)){error("invalid PID");return;}for(auto&t:tasks)if(t.used&&t.pid==pid){if(t.kind==1)h.digital(t.pin,0);t=Task{};return;}error("PID not found");}
- else if(is("free")){if(!args(1,1))return;readFile("/proc/meminfo");out("Free RAM not measured; includes neither core nor stack usage.\r\n");}
- else if(is("df")){if(!args(1,1))return;storageInfo();}
- else if(is("gpio")){if(!args(2,3))return;long p,v;if(!number(av[1],0,MaxPin,p)||!pinOk(p)){error(pinError);return;}if(ac==2){fmt("%d\r\n",h.digital(p));return;}if(eq(av[2],"in"))h.mode(p,0);else if(eq(av[2],"out"))h.mode(p,1);else if(eq(av[2],"pullup"))h.mode(p,2);else if(number(av[2],0,1,v)){h.mode(p,1);h.digital(p,v);}else error("GPIO expects 0|1|in|out|pullup");}
- else if(is("adc")){if(!args(2,2))return;long p;if(number(av[1],0,255,p)&&analogOk(p))fmt("%d\r\n",h.analog(p));else error(adcError);}
- else if(is("pwm")){if(!args(3,3))return;long p,v;if(!number(av[1],0,MaxPin,p)||!pwmPin(p)||!number(av[2],0,255,v)){error(pwmError);return;}h.mode(p,1);h.pwm(p,v);}
- else if(is("save")){if(!args(1,1))return;if(save())out("Snapshot saved (already persistent)\r\n");else error("flash locked or write failed; previous snapshot kept");}
- else if(is("load")){if(!args(1,1))return;if(load()){cwd=0;out("Snapshot restored\r\n");}else error("no valid snapshot");}
- else if(is("format")){if(ac!=2||!eq(av[1],"YES")){error("format YES erases all files");return;}formatAll();}
- else if(is("reboot")){if(args(1,1)){out("Rebooting...\r\n");h.reboot();}}
- else if(is("clear")){if(args(1,1))out("\x1b[2J\x1b[H");}
- else {error("command not found");if(!script.active)out("help または menu で操作を確認できます。\r\n");}
+  break;
+ case CommandId::Echo:
+  {for(int i=1;i<ac;i++){if(i>1)out(" ");out(av[i]);}out(captureOn?"\n":"\r\n");}
+  break;
+ case CommandId::Mkdir:
+ case CommandId::Touch:
+  {if(!args(2,2))return;int p;char b[NameBytes];if(!parentOf(av[1],p,b)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only path");return;}int i=child(p,b);if(id==CommandId::Touch&&i>=0&&!nodes[i].dir)return;int created=create(p,b,id==CommandId::Mkdir);if(created<0)error("already exists or filesystem full");else if(!added(created)){nodes[created]=Node{};error("flash full, locked or write failed");}}
+  break;
+ case CommandId::Rm:
+  {if(!args(2,2))return;int i=resolve(av[1]);if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")){error("missing or protected path");return;}for(int p=cwd;;p=nodes[p].parent){if(p==i){error("current directory or ancestor");return;}if(!p)break;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i){error("directory not empty");return;}if(!erased(i))error("flash full, locked or write failed");}
+  break;
+ case CommandId::Ps:
+  {if(!args(1,1))return;out("PID  STATE     JOB       TICKS\r\n1    RUNNING   shell     -\r\n");for(auto&t:tasks)if(t.used)fmt("%-4u WAITING   %-9s %lu\r\n",(unsigned)t.pid,t.kind==1?"blink":"counter",(unsigned long)t.count);}
+  break;
+ case CommandId::Spawn:
+  {if(ac<2){error("usage: spawn blink PIN MS | spawn counter MS");return;}long p=0,ms=0;bool blink=eq(av[1],"blink");if(blink){if(ac!=4||!number(av[2],0,MaxPin,p)||!pinOk(p)||!number(av[3],10,86400000,ms)){error("usage: spawn blink PIN MS (10..86400000)");return;}for(auto&t:tasks)if(t.used&&t.kind==1&&t.pin==p){error("pin already used by blink job");return;}}else if(!eq(av[1],"counter")||ac!=3||!number(av[2],10,86400000,ms)){error("usage: spawn counter MS (10..86400000)");return;}for(auto&t:tasks)if(!t.used){bool unique;do{if(nextPid<2)nextPid=2;unique=true;for(auto&x:tasks)if(x.used&&x.pid==nextPid)unique=false;if(!unique)nextPid++;}while(!unique);t=Task{};t.used=1;t.pid=nextPid++;t.kind=blink?1:2;t.pin=p;t.interval=ms;t.due=h.now()+ms;if(blink){h.mode(p,1);h.digital(p,0);}fmt("[%u]\r\n",(unsigned)t.pid);return;}error("task table full");}
+  break;
+ case CommandId::Kill:
+  {long pid;if(!args(2,2))return;if(!number(av[1],2,255,pid)){error("invalid PID");return;}for(auto&t:tasks)if(t.used&&t.pid==pid){if(t.kind==1)h.digital(t.pin,0);t=Task{};return;}error("PID not found");}
+  break;
+ case CommandId::Free:
+  {if(!args(1,1))return;readFile("/proc/meminfo");out("Free RAM not measured; includes neither core nor stack usage.\r\n");}
+  break;
+ case CommandId::Df:
+  {if(!args(1,1))return;storageInfo();}
+  break;
+ case CommandId::Gpio:
+  {if(!args(2,3))return;long p,v;if(!number(av[1],0,MaxPin,p)||!pinOk(p)){error(pinError);return;}if(ac==2){fmt("%d\r\n",h.digital(p));return;}if(eq(av[2],"in"))h.mode(p,0);else if(eq(av[2],"out"))h.mode(p,1);else if(eq(av[2],"pullup"))h.mode(p,2);else if(number(av[2],0,1,v)){h.mode(p,1);h.digital(p,v);}else error("GPIO expects 0|1|in|out|pullup");}
+  break;
+ case CommandId::Adc:
+  {if(!args(2,2))return;long p;if(number(av[1],0,255,p)&&analogOk(p))fmt("%d\r\n",h.analog(p));else error(adcError);}
+  break;
+ case CommandId::Pwm:
+  {if(!args(3,3))return;long p,v;if(!number(av[1],0,MaxPin,p)||!pwmPin(p)||!number(av[2],0,255,v)){error(pwmError);return;}h.mode(p,1);h.pwm(p,v);}
+  break;
+ case CommandId::Save:
+  {if(!args(1,1))return;if(save())out("Snapshot saved (already persistent)\r\n");else error("flash locked or write failed; previous snapshot kept");}
+  break;
+ case CommandId::Load:
+  {if(!args(1,1))return;if(load()){cwd=0;out("Snapshot restored\r\n");}else error("no valid snapshot");}
+  break;
+ case CommandId::Format:
+  {if(ac!=2||!eq(av[1],"YES")){error("format YES erases all files");return;}formatAll();}
+  break;
+ case CommandId::Reboot:
+  {if(args(1,1)){out("Rebooting...\r\n");h.reboot();}}
+  break;
+ case CommandId::Clear:
+  {if(args(1,1))out("\x1b[2J\x1b[H");}
+  break;
+ case CommandId::Unknown:
+ {error("command not found");if(!script.active)out("help または menu で操作を確認できます。\r\n");}
+}
 }
 }

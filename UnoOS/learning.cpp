@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "commands.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -208,7 +209,7 @@ void Kernel::menuChoice(unsigned choice){
   }
   if(choice==3){
    char a[]="spawn",b[]="blink",c[4],d[]="500";c[0]=char('0'+led()/10);c[1]=char('0'+led()%10);c[2]=0;char* argv[]={a,b,c,d};
-   commandError=false;command(4,argv);if(!commandError)h.output("LEDが点滅します。4 で停止できます。\r\n");else h.output("点滅できませんでした。4 で停止してから再試行してください。\r\n");return;
+   commandError=false;command(CommandId::Spawn,4,argv);if(!commandError)h.output("LEDが点滅します。4 で停止できます。\r\n");else h.output("点滅できませんでした。4 で停止してから再試行してください。\r\n");return;
   }
   if(choice==5){fmt("A0 = %d / 1023\r\n",h.analog(0));h.output("センサー未接続の値は安定しないことがあります。\r\n");return;}
  }else if(menuPage==3){
@@ -244,13 +245,6 @@ void Kernel::stopScript(const char* status){
  fmt("\r\n[プログラム] %s\r\n",status);
  if(menuPage)showMenu();
  prompt();
-}
-bool Kernel::scriptAllowed(const char* c,bool red){
- if(!red){
-  const char* allowed[]={"echo","gpio","adc","pwm","sleep","cat","ls","pwd","uptime","wc","grep","head","tail","ps","df","free"};
-  for(auto name:allowed)if(eq(c,name))return true;
- }
- error("script: unsupported command or redirection");return false;
 }
 bool Kernel::scriptValue(const char* text,int32_t& value){
  if(*text=='$'||identifier(text)){

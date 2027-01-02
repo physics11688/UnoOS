@@ -1,3 +1,5 @@
+#include "commands.h"
+#include "shell_parse.h"
 #include "kernel.h"
 #include <cassert>
 #include <iostream>
@@ -46,7 +48,48 @@ struct Screen {
  }
  void sameEditor(const Screen& other)const{for(size_t i=0;i<13;i++)assert(rows[i]==other.rows[i]);assert(row==other.row&&col==other.col);}
 };
-int main(){Fake h;uno::Kernel k(h);k.boot();
+static void shellTests(){
+ using namespace uno::shell;
+ bool seen[unsigned(uno::CommandId::Unknown)]{};
+ for(const auto& entry : commands){
+  unsigned index=unsigned(entry.id);
+  assert(index<sizeof(seen)/sizeof(*seen) && !seen[index]);
+  seen[index]=true;
+  assert(lookup(entry.name)==&entry);
+ }
+ assert(!lookup("ech") && !lookup("Echo") && !lookup("echo1"));
+ assert(lookup("sleep")->flags==Script);
+ assert(!lookup("repeat")->flags);
+ assert(!(lookup("rm")->flags & Script));
+ assert(!lookup("pwm")->canRedirect(3));
+ ParsedLine parsed;
+ char target[8];
+ char quoted[]="echo 'a>b' c\\ d>>'a b'";
+ assert(!parsed.parse(quoted,target,sizeof(target)));
+ assert(parsed.argc==3 && parsed.append && parsed.red && !strcmp(target,"a b"));
+ assert(!strcmp(parsed.argv[1],"a>b") && !strcmp(parsed.argv[2],"c d"));
+ char full[]="echo 1 2 3 4 5 6 7 8 9 a b c d e f";
+ assert(!parsed.parse(full,target,sizeof(target)) && parsed.argc==16);
+ assert(!parsed.red && !parsed.append && !target[0]);
+ char extra[]="echo 1 2 3 4 5 6 7 8 9 a b c d e f g";
+ assert(!strcmp(parsed.parse(extra,target,sizeof(target)),"too many arguments"));
+ char longPath[]="ls >12345678";
+ assert(!strcmp(parsed.parse(longPath,target,sizeof(target)),"invalid redirect"));
+ Fake board;uno::Kernel shell(board);shell.boot();
+ board.text.clear();shell.run("ls /bin");
+ assert(board.text=="menu guide sh python help uname uptime pwd ls cd cat echo mkdir touch rm cp mv grep wc head tail history micro nano ps spawn kill free df gpio adc pwm save load format reboot clear\r\n");
+ shell.run("echo original > /tmp/check");
+ board.text.clear();shell.run("gpio 13 1 > /tmp/check");
+ assert(board.text.find("command cannot be redirected")!=std::string::npos);
+ assert(!board.writes[13]);
+ board.text.clear();shell.run("cat /tmp/check");
+ assert(board.text=="original\r\n");
+ board.text.clear();shell.run("gpio 13 > /tmp/check");
+ assert(board.text.empty());
+ shell.run("cat /tmp/check");assert(board.text=="0\r\n");
+ std::cout<<"PASS: shell registry, parser boundaries, /bin and GPIO redirect policy\n";
+}
+int main(){shellTests();Fake h;uno::Kernel k(h);k.boot();
  auto cmd=[&](const char*s,const char*want=""){h.text.clear();k.run(s);if(h.text.find(want)==std::string::npos){std::cerr<<s<<" => "<<h.text<<" expected "<<want<<'\n';abort();}if(!*want)assert(h.text.empty());};
  cmd("ls /","etc/");cmd("mkdir /home/test");cmd("cd /home/test");cmd("pwd","/home/test");cmd("echo 'hello world' > a");cmd("echo second >> a");cmd("cat a","hello world\r\nsecond\r\n");cmd("cat a > b");cmd("cat b","hello world\r\nsecond");cmd("cat a/","error:");cmd("cd ..");cmd("rm test","directory not empty");cmd("rm /dev","protected");cmd("mkdir /proc/no","read-only");cmd("cat /proc/version","UnoOS");cmd("echo 1 >/dev/gpio13");assert(h.pins[13]==1);cmd("cat /dev/gpio13","1");cmd("cat /dev/adc0","100");cmd("echo 128 > /dev/pwm9");assert(h.pins[9]==128);cmd("spawn blink 13 100","[2]");assert(!h.pins[13]);h.clock+=100;k.tick();assert(h.pins[13]);cmd("spawn counter 50","[3]");h.clock+=50;k.tick();cmd("ps","counter");cmd("kill 2");assert(!h.pins[13]);cmd("kill 2","not found");cmd("save","saved");cmd("echo changed > /home/test/a");cmd("load","restored");cmd("cat /home/test/a","changed");uno::Kernel k2(h);h.text.clear();k2.boot();assert(h.text.find("snapshot restored")!=std::string::npos);k2.run("cat /home/test/a");assert(h.text.find("changed")!=std::string::npos);cmd("cat /home/test/a","changed");cmd("echo 'oops","unterminated");cmd("echo x >","missing redirect");cmd("echo x | cat","operator not supported");cmd("echo x > /proc/version","read-only");cmd("echo a > /tmp/foo");cmd("cat missing > /tmp/foo","not a regular");cmd("cat /tmp/foo","a");cmd("reboot","Rebooting");assert(h.reset);
  std::string big(191,'x');cmd(big.c_str(),"not found");big+='x';cmd(big.c_str(),"line too long");
