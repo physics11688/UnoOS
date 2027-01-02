@@ -1,33 +1,10 @@
 """Regenerate the checked-in UnoOS UI dictionary using only Python's stdlib."""
-from collections import Counter
+from packed_text import encode
 from pathlib import Path
 import argparse
 import json
 
 ROOT = Path(__file__).resolve().parents[1]
-
-
-def encode(texts):
-    # Tokens 1..N are literal bytes. Larger tokens expand to pairs of earlier
-    # tokens. Zero ends a message. Limit depth to bound the decoder's stack.
-    data = [s.encode("utf-8") for s in texts]
-    alphabet = bytes(sorted(set(b"".join(data))))
-    if not alphabet or 0 in alphabet or len(alphabet) > 255:
-        raise ValueError("UI text needs a nonempty, NUL-free byte alphabet")
-    table = {v: i+1 for i, v in enumerate(alphabet)}
-    streams = [bytes(table[b] for b in s) for s in data]
-    pairs = []
-    depth = [0] * (len(alphabet)+1)
-    while len(depth) < 256:
-        count = Counter(s[i:i+2] for s in streams for i in range(len(s)-1))
-        best = next((p for p, n in count.most_common()
-                     if n > 2 and max(depth[p[0]], depth[p[1]]) < 16), None)
-        if not best:
-            break
-        streams = [s.replace(best, bytes([len(depth)])) for s in streams]
-        pairs.append(best)
-        depth.append(1+max(depth[best[0]], depth[best[1]]))
-    return alphabet, b"".join(pairs), streams
 
 
 def array(name, data):
@@ -48,7 +25,7 @@ namespace uno { namespace ui {
 """
     header += array("literal", alphabet) + array("pairs", pairs)
     for name, text in menu.items():
-        header += array(name, packed[text] + bytes(1))
+        header += array(name, packed[text])
     limit = max(len(s.encode()) for s in status.values())+1
     if limit > 128:
         raise ValueError("editor translation exceeds 127 bytes")

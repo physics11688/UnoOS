@@ -29,7 +29,16 @@ print('''  };
   for(auto msg: expected){
     assert(p<end);
     assert(!strcmp(unoExplain(p,buf),msg));
-    p+=strlen(p)+1;
+    // Find the next byte-aligned message independently of the decoder.
+    unsigned bit=0, token;
+    do {
+      token=0;
+      for(int j=0;j<9;j++,bit++){
+        assert(p+bit/8<end);
+        token |= ((uint8_t(p[bit/8])>>(bit%8))&1u)<<j;
+      }
+    }while(token);
+    p+=(bit+7)/8;
   }
   assert(p==end);
   const char* raw="入力エラー";
