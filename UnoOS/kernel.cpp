@@ -371,7 +371,7 @@ void Kernel::run(const char*s){autorunPending=false;if(runtimeActive){error("run
 void Kernel::execute(char*s){
  commandError=false;
  shell::ParsedLine parsed;
- if(const char* message=parsed.parse(s,pathBuf,PathBytes)){error(message);return;}
+ if(const char* message=parsed.parse(s,pathBuf(),PathBytes)){error(message);return;}
  const int argc=parsed.argc;
  if(!argc)return;
  char** argv=parsed.argv;
@@ -391,7 +391,7 @@ void Kernel::execute(char*s){
  captureOn=false;
  if(red&&!commandError){
   if(captureFull)error("redirect output exceeds file capacity");
-  else writeFile(pathBuf,work,parsed.append);
+  else writeFile(pathBuf(),work,parsed.append);
  }
 }
 void Kernel::command(CommandId id,int ac,char**av){

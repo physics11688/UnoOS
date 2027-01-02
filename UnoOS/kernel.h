@@ -18,7 +18,12 @@ enum class CommandId : uint8_t;
 #if UNOOS_FILES
 constexpr int Nodes=120, FileBytes=16384, UndoBytes=8192, UndoSteps=32, NameBytes=64, HistoryBytes=1024;
 #else
-constexpr int Nodes=24, FileBytes=2048, UndoBytes=UNOOS_ROOMY?2048:512, UndoSteps=5, NameBytes=24, HistoryBytes=256;
+#ifdef UNOPYTHON_R4_COMPACT
+constexpr int UndoBytes=864;
+#else
+constexpr int UndoBytes=UNOOS_ROOMY?2048:512;
+#endif
+constexpr int Nodes=24, FileBytes=2048, UndoSteps=5, NameBytes=24, HistoryBytes=256;
 #endif
 constexpr int BankBytes=4096, BlockBytes=1024, Tasks=8, LineBytes=192, QueryBytes=64;
 // Room for long programs, seen as a window of blocks that ends where the Flash
@@ -128,10 +133,12 @@ class Kernel : private RuntimeHost {
   static constexpr int PathBytes=96;
 #ifdef UNOPYTHON_R4_COMPACT
   // History survives Python. Line, redirection path and undo data do not.
-  char *const line, *const pathBuf, *const undoStorage;
+  char *const line;
 #else
-  char line[LineBytes]{}, pathBuf[PathBytes]{}, undoStorage[UndoBytes]{};
+  char line[LineBytes+PathBytes+UndoBytes]{};
 #endif
+  char* pathBuf(){return line+LineBytes;}
+  char* undoStorage(){return pathBuf()+PathBytes;}
   char history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
   uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[12]{};
   bool overflow=false, invalidInput=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
@@ -200,8 +207,7 @@ public:
 #ifdef UNOPYTHON_R4_COMPACT
   static constexpr int IdleBytes=LineBytes+PathBytes+UndoBytes;
   Kernel(HAL& hal,LanguageRuntime& app,char* storage)
-    :h(hal),runtime(&app),line(storage),pathBuf(storage+LineBytes),
-     undoStorage(storage+LineBytes+PathBytes){}
+    :h(hal),runtime(&app),line(storage){}
 #else
   explicit Kernel(HAL& hal,LanguageRuntime* app=nullptr):h(hal),runtime(app){}
 #endif

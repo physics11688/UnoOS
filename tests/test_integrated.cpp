@@ -86,9 +86,11 @@ int main(){
   // Exercise every shared region, including a full undo record, across REPL resets.
   for(int turn=0;turn<3;turn++){
     send("micro /tmp/reuse\r");
-    send("\x1b[200~"+std::string(512,'x')+"\x1b[201~");
-    send("\x1a\x19\x13\x11");
-    has(send("cat /tmp/reuse\r"),std::string(512,'x'));
+    send("\x1b[200~"+std::string(uno::UndoBytes,'x')+"\x1b[201~");
+    lacks(send("\x1a"),"xxxxxxxx");
+    has(send("\x19"),"xxxxxxxx");
+    send("\x13\x11");
+    has(send("cat /tmp/reuse\r"),std::string(uno::UndoBytes,'x'));
     send("rm /tmp/reuse\r");
     send("python\r");
     has(send("from neopixel import NeoPixel\r"),">>> ");
