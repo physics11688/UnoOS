@@ -44,11 +44,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--unopython", type=Path, default=ROOT.parent / "UnoPython", help="UnoPython checkout (default: next to this one)")
     parser.add_argument("--assemble-only", action="store_true", help="only create the sketch directory")
+    parser.add_argument("--standard-core", action="store_true",
+                        help="keep the original USB and peripheral implementations")
     args, rest = parser.parse_known_args()
     unopython = args.unopython.resolve()
     sketch = assemble(unopython)
     print(f"Sketch: {sketch}", flush=True)
     if not args.assemble_only:
+        if not args.standard_core and "--official-radio" not in rest:
+            rest.append("--compact-r4")
         # Later options win, so --output can still be overridden.
         command = [sys.executable, unopython / "tools/build.py", "--sketch", sketch,
                    "--output", ROOT / "build/firmware", *rest]
