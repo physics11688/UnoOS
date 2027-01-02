@@ -57,6 +57,9 @@ static void shellTests(){
   seen[index]=true;
   assert(lookup(entry.name)==&entry);
  }
+ assert(lookup("cp")->accepts(3)&&!lookup("cp")->accepts(2));
+ assert(lookup("gpio")->accepts(2)&&lookup("gpio")->accepts(3)&&!lookup("gpio")->accepts(4));
+ assert(!lookup("reboot")->accepts(2));
  assert(!lookup("ech") && !lookup("Echo") && !lookup("echo1"));
  assert(lookup("sleep")->flags==Script);
  assert(!lookup("repeat")->flags);
@@ -496,6 +499,23 @@ int main(){shellTests();Fake h;uno::Kernel k(h);k.boot();
  }
  // Simulate sticky block-device read failure exactly as board HAL reports it.
  // No redirect or copy can publish a truncated file; old bank remains untouched.
+ {
+  // Names share their first 22 bytes. A failed lookup or rename must
+  // leave the current snapshot intact, including after reboot.
+  Fake disk;uno::Kernel e(disk);e.boot();
+  const std::string prefix="/tmp/"+std::string(22,'x');
+  auto run=[&](std::string cmd){disk.text.clear();e.run(cmd.c_str());return disk.text;};
+  run("echo one > "+prefix+"1");run("echo two > "+prefix+"2");
+  run("mv "+prefix+"2 /tmp/日本語");e.boot();
+  assert(run("cat "+prefix+"1")=="one\r\n");
+  assert(run("cat /tmp/日本語")=="two\r\n");
+  disk.budget=0;run("mv /tmp/日本語 "+prefix+"2");disk.budget=-1;
+  assert(run("cat /tmp/日本語")=="two\r\n");
+  disk.readBudget=6;unsigned writes=disk.programs;
+  run("echo lost > "+prefix+"1");assert(!disk.capacity&&writes==disk.programs);
+  disk.readBudget=-1;disk.capacity=8192;e.boot();
+  assert(run("cat "+prefix+"1")=="one\r\n");
+ }
  {
   Fake disk;uno::Kernel e(disk);e.boot();e.run("echo abcdef > /tmp/source");e.run("echo safe > /tmp/dest");
   uint8_t saved[8192];memcpy(saved,disk.mem,sizeof(saved));

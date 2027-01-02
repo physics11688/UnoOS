@@ -82,7 +82,8 @@ constexpr char pinError[]="digital pin must be 0..13", adcError[]="ADC channel m
 struct Node { uint32_t length; char name[NameBytes]; uint8_t used:1,dir:1,stored:1; uint8_t parent; };
 static_assert(Nodes<=127,"signed 8-bit node index");
 #else
-struct Node { uint16_t offset,length; char name[NameBytes]; uint8_t used:1,dir:1,parent:5; };
+struct Node { uint16_t offset,length,nameAt; uint8_t initial; uint8_t used:1,dir:1,parent:5; };
+static_assert(sizeof(Node)==8,"FlashFS index size");
 static_assert(Nodes<=32,"five-bit node index");
 #endif
 struct Task { uint32_t interval,due,count; uint8_t pid,pin; uint8_t used:1,kind:2,state:1; };
@@ -126,6 +127,13 @@ class Kernel : private RuntimeHost {
   FileResult storeText(const char*,const char*,size_t,bool=false);
   FileResult storeAt(int,const char*,const char*,size_t,bool);
   Node nodes[Nodes]{};
+  struct Name {char text[NameBytes];};
+  Name nodeName(int i) const;
+#if !UNOOS_FILES
+  // A transaction introduces at most one new or renamed path component.
+  Name pendingName{};
+  void stageName(int i,const char* text);
+#endif
   uint32_t generation=0, settingsEpoch=0;
   Task tasks[Tasks]{};
   uint32_t started=0;

@@ -98,7 +98,11 @@ size_t Kernel::editEnd(size_t p) const {while(p<ed.size&&work[p]!='\n')++p;retur
 void Kernel::editReset(){ed.~Editor();new (&ed) Editor();work[0]=0;}
 void Kernel::editOpen(const char* file,bool nano,const char* starter,bool simple){
  int p;char name[NameBytes];if(!parentOf(file,p,name)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only editor path");return;}
- int n=child(p,name);if(n>=0&&nodes[n].dir){error("is a directory");return;}
+ int n=child(p,name);
+#if !UNOOS_FILES
+ if(bank>=0&&!h.storeSize()){error("file read failed");return;}
+#endif
+ if(n>=0&&nodes[n].dir){error("is a directory");return;}
  editReset();ed.nano=nano;ed.simple=simple;strcpy(pathBuf(),file);len=cursor=0;line[0]=0;overflow=false;shellEsc=shellSeqLen=0;shellUtf.reset();
  if(n>=0){
   // Read the known length once; a failed read is never an empty/truncated file.

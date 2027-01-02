@@ -100,6 +100,11 @@ jobs:
         run: |
           set -o pipefail
           python tools/build_integrated.py --unopython deps/UnoPython ${{ matrix.options }} 2>&1 | tee build.log
+      - name: Show largest linked functions on UNO R4
+        if: matrix.os == 'ubuntu-latest' && matrix.options == ''
+        run: |
+          nm=$(find deps/UnoPython/build/arduino-toolchain/data/packages -name arm-none-eabi-nm -type f -print -quit)
+          "$nm" -S -C --size-sort build/firmware/combined/*.elf | grep -E ' [Tt] ' | tail -60
       - name: Enforce the size budget
         run: |
           python - <<'PYCODE'

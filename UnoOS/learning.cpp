@@ -119,8 +119,8 @@ void Kernel::showMenu(){
   char b[96];path(browserDir,b,sizeof(b));fmt("\r\n===== ファイル: %s =====\r\n",b);
   unsigned index=0;
   for(int i=1;i<Nodes;i++)if(nodes[i].used&&nodes[i].parent==browserDir){
-   index++;if(nodes[i].dir)fmt(" %2u  %s/\r\n",index,nodes[i].name);
-   else fmt(" %2u  %s (%u B)\r\n",index,nodes[i].name,(unsigned)nodes[i].length);
+   index++;if(nodes[i].dir)fmt(" %2u  %s/\r\n",index,nodeName(i).text);
+   else fmt(" %2u  %s (%u B)\r\n",index,nodeName(i).text,(unsigned)nodes[i].length);
   }
   if(!index)h.output(" まだファイルがありません。\r\n");
   h.output(" N  新しいファイル\r\n 0  戻る\r\n番号で開く・編集、Nで新規作成。\r\n");
@@ -221,7 +221,7 @@ void Kernel::menuChoice(unsigned choice){
   unsigned index=0;
   for(int i=1;i<Nodes;i++)if(nodes[i].used&&nodes[i].parent==browserDir&&++index==choice){
    if(nodes[i].dir){browserDir=i;showMenu();return;}
-   char b[96];if(menuFilePath(nodes[i].name,b)){editOpen(b,false,nullptr,simpleUI);if(!ed.active)showMenu();}return;
+   char b[96];if(menuFilePath(nodeName(i).text,b)){editOpen(b,false,nullptr,simpleUI);if(!ed.active)showMenu();}return;
   }
  }
  if(menuPage==5){

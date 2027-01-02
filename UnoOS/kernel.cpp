@@ -17,19 +17,72 @@ static bool validName(const char*s){return *s&&strlen(s)<NameBytes&&!eq(s,".")&&
 static int pinName(const char* p,const char* prefix,int max){ size_t n=strlen(prefix); long v; return !strncmp(p,prefix,n)&&number(p+n,0,max,v)?int(v):-1; }
 void Kernel::out(const char*s){if(!captureOn){h.output(s);return;}size_t n=strlen(s); if(n>=sizeof(work)-captured){captureFull=true;return;}memcpy(work+captured,s,n+1);captured+=n;}
 void Kernel::fmt(const char*f,...){char b[256];va_list a;va_start(a,f);vsnprintf(b,sizeof(b),f,a);va_end(a);out(b);}
-void Kernel::error(const char*s){commandError=true;h.output("error: ");h.output(s);h.output("\r\n");if(menuPage&&eq(s,"file read failed"))h.output("保存データを読み込めません。電源を切る前に先生に相談してください。\r\n");}
-int Kernel::child(int p,const char*s) const {for(int i=1;i<Nodes;i++)if(nodes[i].used&&nodes[i].parent==p&&eq(nodes[i].name,s))return i;return -1;}
+void Kernel::error(const char*s){
+#if !UNOOS_FILES
+ if(bank>=0&&!h.storeSize())s="file read failed";
+#endif
+ commandError=true;h.output("error: ");h.output(s);h.output("\r\n");if(menuPage&&eq(s,"file read failed"))h.output("保存データを読み込めません。電源を切る前に先生に相談してください。\r\n");}
+#if !UNOOS_FILES
+// 0 is the staged name. Positions 1..8 denote factory entries, below
+// even the first possible name offset (12) in the oldest snapshot format.
+static const char* const factory[]={"","etc","bin","dev","proc","tmp","home","hostname","motd"};
+void Kernel::stageName(int i,const char* text){
+ nodes[i].nameAt=0;nodes[i].initial=uint8_t(*text);
+ pendingName=Name{};strcpy(pendingName.text,text);
+}
+#endif
+Kernel::Name Kernel::nodeName(int i) const {
+ Name result{};
+#if UNOOS_FILES
+ strcpy(result.text,nodes[i].name);
+#else
+ if(!i||!nodes[i].used)return result;
+ unsigned at=nodes[i].nameAt;
+ if(!at)return pendingName;
+ if(at<sizeof(factory)/sizeof(*factory))strcpy(result.text,factory[at]);
+ else{
+  for(unsigned j=0;j<NameBytes-1;j++)if(!(result.text[j]=char(h.loadByte(at+j))))break;
+  if(!h.storeSize())result.text[0]=0;
+ }
+#endif
+ return result;
+}
+int Kernel::child(int p,const char*s) const {
+ for(int i=1;i<Nodes;i++)if(nodes[i].used&&nodes[i].parent==p){
+#if !UNOOS_FILES
+  if(nodes[i].initial!=uint8_t(*s))continue;
+#endif
+  if(eq(nodeName(i).text,s))return i;
+ }
+ return -1;
+}
 int Kernel::resolve(const char*s) const {if(!s||!*s)return -1;int i=*s=='/'?0:cwd;while(*s){while(*s=='/')s++;if(!*s)break;char b[NameBytes];size_t n=0;while(*s&&*s!='/'){if(n+1>=sizeof(b))return -1;b[n++]=*s++;}b[n]=0;if(!nodes[i].dir)return -1;if(eq(b,"."))continue;if(eq(b,"..")){i=nodes[i].parent;continue;}i=child(i,b);if(i<0)return -1;}if(s[-1]=='/'&&!nodes[i].dir)return -1;return i;}
 bool Kernel::parentOf(const char*s,int&p,char*b) const {if(!s||!*s||strlen(s)>=96)return false;char tmp[96];strcpy(tmp,s);size_t n=strlen(tmp);if(tmp[n-1]=='/')return false;char* slash=strrchr(tmp,'/');if(!slash){p=cwd; if(!validName(tmp))return false;strcpy(b,tmp);}else{if(!validName(slash+1))return false;strcpy(b,slash+1);if(slash==tmp)p=0;else{*slash=0;p=resolve(tmp);}}return p>=0&&nodes[p].dir;}
-int Kernel::create(int p,const char*s,bool d){if(!validName(s)||child(p,s)>=0)return -1;for(int i=1;i<Nodes;i++)if(!nodes[i].used){nodes[i]=Node{};nodes[i].used=1;nodes[i].dir=d;nodes[i].parent=p;strcpy(nodes[i].name,s);return i;}return -1;}
+int Kernel::create(int p,const char*s,bool d){if(!validName(s)||child(p,s)>=0)return -1;for(int i=1;i<Nodes;i++)if(!nodes[i].used){nodes[i]=Node{};nodes[i].used=1;nodes[i].dir=d;nodes[i].parent=p;
+#if UNOOS_FILES
+ strcpy(nodes[i].name,s);
+#else
+ stageName(i,s);
+#endif
+ return i;}return -1;}
 // Flash-backed nodes retain only offsets and lengths. Two compiled-in defaults
 // are used before the first commit (no write on boot).
 #if !UNOOS_FILES
 char Kernel::fileByte(int i,size_t j) const {const auto& n=nodes[i];if(j>=n.length)return 0;if(n.offset==0xffff)return "uno\n"[j];if(n.offset==0xfffe)return "Welcome to UnoOS\n"[j];if(n.offset>=LongMark)return longText(i)[j];return char(h.loadByte(n.offset+j));}
 bool Kernel::setFile(int i,const char* data,bool append){return commit(i,data,append);}
 #endif
-void Kernel::initFS(){++settingsEpoch;memset(nodes,0,sizeof(nodes));nodes[0].used=nodes[0].dir=1;int etc=create(0,"etc",true);create(0,"bin",true);create(0,"dev",true);create(0,"proc",true);create(0,"tmp",true);create(0,"home",true);int f=create(etc,"hostname",false);defaultText(f,0xffff,4);f=create(etc,"motd",false);defaultText(f,0xfffe,17);cwd=0;}
-void Kernel::path(int i,char*b,size_t cap) const {uint8_t stack[Nodes];int n=0;while(i&&n<Nodes){stack[n++]=i;i=nodes[i].parent;}size_t pos=0;b[pos++]='/';while(n){const char*s=nodes[stack[--n]].name;size_t k=strlen(s);if(pos+k+(n?1:0)>=cap){snprintf(b,cap,"(path too long)");return;}memcpy(b+pos,s,k);pos+=k;if(n)b[pos++]='/';}b[pos]=0;}
+void Kernel::initFS(){++settingsEpoch;memset(nodes,0,sizeof(nodes));nodes[0].used=nodes[0].dir=1;
+#if UNOOS_FILES
+ int etc=create(0,"etc",true);create(0,"bin",true);create(0,"dev",true);create(0,"proc",true);create(0,"tmp",true);create(0,"home",true);int f=create(etc,"hostname",false);defaultText(f,0xffff,4);f=create(etc,"motd",false);defaultText(f,0xfffe,17);
+#else
+ for(unsigned i=1;i<sizeof(factory)/sizeof(*factory);i++){
+  auto& n=nodes[i];n.used=1;n.dir=i<=6;n.parent=i<=6?0:1;
+  n.nameAt=i;n.initial=uint8_t(*factory[i]);
+ }
+ defaultText(7,0xffff,4);defaultText(8,0xfffe,17);
+#endif
+ cwd=0;}
+void Kernel::path(int i,char*b,size_t cap) const {uint8_t stack[Nodes];int n=0;while(i&&n<Nodes){stack[n++]=i;i=nodes[i].parent;}size_t pos=0;b[pos++]='/';while(n){Name component=nodeName(stack[--n]);const char*s=component.text;size_t k=strlen(s);if(pos+k+(n?1:0)>=cap){snprintf(b,cap,"(path too long)");return;}memcpy(b+pos,s,k);pos+=k;if(n)b[pos++]='/';}b[pos]=0;}
 bool Kernel::deviceWrite(const char* p,const char*s){long v;char b[24];size_t n=strlen(s);while(n&&isspace((unsigned char)s[n-1]))--n;if(n>=sizeof(b)){error("value too long");return false;}memcpy(b,s,n);b[n]=0;int pin=pinName(p,"gpio",MaxPin);if(pin>=0&&pinOk(pin)){if(!number(b,0,1,v)){error("GPIO expects 0 or 1");return false;}h.mode(pin,1);h.digital(pin,v);return true;}pin=pinName(p,"pwm",MaxPin);if(pin>=0&&pwmPin(pin)){if(!number(b,0,255,v)){error("PWM expects 0..255");return false;}h.mode(pin,1);h.pwm(pin,v);return true;}error("unknown or read-only device");return false;}
 bool Kernel::writeFile(const char*s,const char*data,bool append){
  int p;char b[NameBytes];if(!parentOf(s,p,b)){error("invalid path");return false;}
@@ -62,7 +115,7 @@ void Kernel::transfer(const char* src,const char* dst,bool move){
  int i=resolve(src);
  if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")||(!move&&nodes[i].dir)){error("missing or unsupported source");return;}
  int p,d=resolve(dst);char name[NameBytes];
- if(d>=0&&nodes[d].dir){p=d;strcpy(name,nodes[i].name);}
+ if(d>=0&&nodes[d].dir){p=d;strcpy(name,nodeName(i).text);}
  else if(!parentOf(dst,p,name)){error("invalid destination");return;}
  if(p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("read-only destination");return;}
  d=child(p,name);if(d==i){if(move)return;error("same file");return;}if(d>=0){error("destination already exists");return;}
@@ -74,7 +127,7 @@ void Kernel::transfer(const char* src,const char* dst,bool move){
   if(!h.rename(from,to))error("flash full, locked or write failed");
   refresh();
 #else
-  Node old=nodes[i];nodes[i].parent=p;memset(nodes[i].name,0,NameBytes);strcpy(nodes[i].name,name);
+  Node old=nodes[i];nodes[i].parent=p;stageName(i,name);
   if(!commit()){nodes[i]=old;error("flash full, locked or write failed");}
 #endif
  }else{
@@ -112,7 +165,12 @@ constexpr int Fixed=Header+Nodes*(Meta+2), DataCapacity=BankBytes-Fixed;
 #endif
 FileResult Kernel::loadText(const char* path,char* dst,size_t capacity,size_t& length){
  if(!path||!*path||!dst||!capacity||strlen(path)>=PathBytes)return FileResult::InvalidPath;
- int i=resolve(path);if(i<0)return FileResult::Missing;if(nodes[i].dir)return FileResult::Directory;
+ int i=resolve(path);
+#if !UNOOS_FILES
+ if(bank>=0&&!h.storeSize()){dst[0]=0;length=0;return FileResult::IoError;}
+#endif
+ if(i<0)return FileResult::Missing;
+ if(nodes[i].dir)return FileResult::Directory;
  size_t n=nodes[i].length;if(n>=capacity)return FileResult::TooLarge;
  if(storageFault(i)){dst[0]=0;length=0;return FileResult::IoError;}
  for(size_t j=0;j<n;j++){dst[j]=fileByte(i,j);}dst[n]=0;
@@ -162,11 +220,14 @@ bool Kernel::mount(int base,bool apply){
  uint32_t c=~0u,stored=0,seq=0;for(int i=0;i<4;i++){stored|=uint32_t(h.loadByte(base+5+i))<<(8*i);if(modern)seq|=uint32_t(h.loadByte(base+11+i))<<(8*i);}
  if(modern)for(int i=9;i<15;i++)c=crcByte(c,h.loadByte(base+i));
  // Checksum and decode in a single sequential pass. Publish only after both succeed.
- Node m[Nodes]{};bool lost=false;int pos=base+start,end=base+total;
+ Node m[Nodes]{};Name names[Nodes];bool lost=false;int pos=base+start,end=base+total;
  auto get=[&](){uint8_t v=h.loadByte(pos++);c=crcByte(c,v);return v;};
  for(auto& n:m){if(end-pos<Meta+(ver==1?OldBytes:2))return false;uint8_t used=get(),dir=get(),parent=get();
   if(used>(modern?2:1)||dir>1||(used&&parent>=Nodes))return false;
-  n.used=used!=0;n.dir=dir;n.parent=used?parent:0;for(char& x:n.name)x=char(get());
+  n.used=used!=0;n.dir=dir;n.parent=used?parent:0;n.nameAt=pos;
+  auto& name=names[&n-m].text;
+  for(char& x:name)x=char(get());
+  n.initial=uint8_t(name[0]);
   if(ver==1){n.offset=pos;for(int i=0;i<OldBytes;i++){uint8_t v=get();if(v&&n.length==i)++n.length;}if(n.used&&n.length==OldBytes)return false;}
   else if(used==2){ // a long program: first block and checksum
    n.length=get();n.length|=uint16_t(get())<<8;if(end-pos<LongNote||dir)return false;
@@ -175,11 +236,11 @@ bool Kernel::mount(int base,bool apply){
    if(first>=size_t(AreaBlocks)||!longFits(first,n.length)||areaSum(first,n.length)!=sum){n=Node{};lost=true;}
   }
   else{n.length=get();n.length|=uint16_t(get())<<8;n.offset=pos;if(n.length>=FileBytes||n.length>end-pos||(!n.used&&n.length))return false;for(int i=0;i<n.length;i++)if(!get())return false;}
-  if((n.used&&!memchr(n.name,0,NameBytes))||(n.used&&n.dir&&n.length))return false;
+  if((n.used&&!memchr(name,0,NameBytes))||(n.used&&n.dir&&n.length))return false;
  }
  if(pos!=end||~c!=stored||h.storeSize()!=cap||m[0].used!=1||m[0].dir!=1||m[0].parent!=0)return false;
- for(int i=1;i<Nodes;i++){auto& n=m[i];if(!n.used)continue;if(!validName(n.name)||n.parent>=Nodes||!m[n.parent].used||!m[n.parent].dir)return false;for(int j=1;j<i;j++)if(m[j].used&&m[j].parent==n.parent&&eq(m[j].name,n.name))return false;int p=i,k=0;while(p&&k++<Nodes){if(p>=Nodes||!m[p].used||m[p].parent>=Nodes)return false;p=m[p].parent;}if(p)return false;}
- const char* roots[]={"dev","proc","bin"};for(auto s:roots){bool found=false;for(int i=1;i<Nodes;i++)if(m[i].used&&m[i].parent==0&&eq(m[i].name,s)&&m[i].dir){found=true;for(int j=1;j<Nodes;j++)if(m[j].used&&m[j].parent==i)return false;}if(!found)return false;}
+ for(int i=1;i<Nodes;i++){auto& n=m[i];if(!n.used)continue;if(!validName(names[i].text)||n.parent>=Nodes||!m[n.parent].used||!m[n.parent].dir)return false;for(int j=1;j<i;j++)if(m[j].used&&m[j].parent==n.parent&&eq(names[j].text,names[i].text))return false;int p=i,k=0;while(p&&k++<Nodes){if(p>=Nodes||!m[p].used||m[p].parent>=Nodes)return false;p=m[p].parent;}if(p)return false;}
+ const char* roots[]={"dev","proc","bin"};for(auto s:roots){bool found=false;for(int i=1;i<Nodes;i++)if(m[i].used&&m[i].parent==0&&eq(names[i].text,s)&&m[i].dir){found=true;for(int j=1;j<Nodes;j++)if(m[j].used&&m[j].parent==i)return false;}if(!found)return false;}
  if(apply){damaged=lost;++settingsEpoch;memcpy(nodes,m,sizeof(nodes));bank=modern?base/BankBytes:0;generation=seq;writeLocked=!modern&&total>BankBytes;if(cwd>=Nodes||!nodes[cwd].used||!nodes[cwd].dir)cwd=0;}
  return true;
 }
@@ -205,11 +266,30 @@ bool Kernel::commitBytes(int changed,const char* data,size_t added,bool append){
  // First pass computes CRC while writing payload pages. Re-read only the
  // first-page prefix when needed. Just one 1 KiB page buffer is used.
  bool sourceOk=true;
- auto emit=[&](size_t limit,auto onByte){
+ if(!h.eraseBlock(target))return false; // invalidate target header before payload updates
+ alignas(4) uint8_t buf[BlockBytes];memset(buf,255,sizeof(buf));
+ uint32_t crc=~0u;for(int i=9;i<15;i++)crc=crcByte(crc,head[i]);
+ bool ok=true,multi=total>BlockBytes;
+ // Share the serializer between the checksum pass and the first-page replay.
+ auto emit=[&](bool replay){
+  size_t limit=replay?BlockBytes:total;
+  auto onByte=[&](size_t pos,uint8_t v){
+   if(replay){buf[pos]=v;return true;}
+   crc=crcByte(crc,v);
+   if(!multi){buf[pos]=v;return true;}
+   if(pos<BlockBytes)return true;
+   buf[pos%BlockBytes]=v;
+   if(pos%BlockBytes==BlockBytes-1||pos+1==total){
+    int offset=int(pos/BlockBytes)*BlockBytes;
+    if(!h.eraseBlock(target+offset)||!h.programBlock(target+offset,buf)){ok=false;return false;}
+    memset(buf,255,sizeof(buf));
+   }
+   return true;
+  };
   size_t pos=Header;
   auto put=[&](uint8_t v){return onByte(pos++,v)&&pos<limit;};
   for(int i=0;i<Nodes;i++){auto& n=nodes[i];const bool far=isLong(i)&&i!=changed;if(!put(far?2:n.used)||!put(n.dir)||!put(n.parent))return;
-   for(char x:n.name)if(!put(uint8_t(x)))return;
+   Name name=nodeName(i);for(char x:name.text)if(!put(uint8_t(x)))return;
    size_t length=n.used?(i==changed?old+added:n.length):0;
    if(!put(uint8_t(length))||!put(uint8_t(length>>8)))return;
    if(far){const uint8_t first=n.offset&(AreaBlocks-1);const uint32_t sum=areaSum(first,n.length);
@@ -220,24 +300,9 @@ bool Kernel::commitBytes(int changed,const char* data,size_t added,bool append){
    for(size_t j=0;j<length;j++){uint8_t v=uint8_t(i==changed&&j>=old?data[j-old]:fileByte(i,j));if(!v){sourceOk=false;return;}if(!put(v))return;}
   }
  };
- if(!h.eraseBlock(target))return false; // invalidate target header before payload updates
- alignas(4) uint8_t buf[BlockBytes];memset(buf,255,sizeof(buf));
- uint32_t crc=~0u;for(int i=9;i<15;i++)crc=crcByte(crc,head[i]);
- bool ok=true,multi=total>BlockBytes;
- emit(total,[&](size_t pos,uint8_t v){
-  crc=crcByte(crc,v);
-  if(!multi){buf[pos]=v;return true;}
-  if(pos<BlockBytes)return true;
-  buf[pos%BlockBytes]=v;
-  if(pos%BlockBytes==BlockBytes-1||pos+1==total){
-   int offset=int(pos/BlockBytes)*BlockBytes;
-   if(!h.eraseBlock(target+offset)||!h.programBlock(target+offset,buf)){ok=false;return false;}
-   memset(buf,255,sizeof(buf));
-  }
-  return true;
- });
+ emit(false);
  if(!ok||!sourceOk||h.storeSize()!=2*BankBytes)return false;
- if(multi)emit(BlockBytes,[&](size_t pos,uint8_t v){buf[pos]=v;return true;});
+ if(multi)emit(true);
  if(!sourceOk||h.storeSize()!=2*BankBytes)return false;
  crc=~crc;for(int i=0;i<4;i++)head[5+i]=uint8_t(crc>>(8*i));
  memcpy(buf,head,Header);
@@ -292,12 +357,21 @@ void Kernel::complete(){
   if(slash){if(slash==token)parent=0;else{*slash=0;parent=resolve(token);*slash='/';}token=slash+1;}
   if(parent<0||!nodes[parent].dir)return;
   size_t prefix=strlen(token),common=0;int first=-1;unsigned count=0;
-  auto matches=[&](const Node& n){return n.used&&n.parent==parent&&*n.name&&!strpbrk(n.name," \t" R"(\"'<>|&;)")&&!strncmp(n.name,token,prefix);};
-  for(int i=1;i<Nodes;i++)if(matches(nodes[i])){const char* name=nodes[i].name;size_t n=strlen(name);if(first<0){first=i;common=n;}else{size_t j=0;while(j<common&&j<n&&nodes[first].name[j]==name[j])j++;common=j;}count++;}
+  Name candidate{},best{};
+  auto matches=[&](int i){
+   if(!nodes[i].used||nodes[i].parent!=parent)return false;
+   candidate=nodeName(i);
+   return *candidate.text&&!strpbrk(candidate.text," \t" R"(\"'<>|&;)")&&!strncmp(candidate.text,token,prefix);
+  };
+  for(int i=1;i<Nodes;i++)if(matches(i)){
+   if(first<0){first=i;best=candidate;common=strlen(best.text);}
+   else{size_t j=0;while(j<common&&best.text[j]==candidate.text[j])j++;common=j;}
+   count++;
+  }
   if(!count)return;
-  const char* name=nodes[first].name;common=utf8::floorBoundary(name,strlen(name),common);if(common<prefix)common=prefix;size_t extra=common-prefix+(count==1?1:0);
+  const char* name=best.text;common=utf8::floorBoundary(name,strlen(name),common);if(common<prefix)common=prefix;size_t extra=common-prefix+(count==1?1:0);
   if(extra){if(len+extra>=LineBytes){h.output("\a");return;}memcpy(line+len,name+prefix,common-prefix);len+=common-prefix;if(count==1)line[len++]=nodes[first].dir?'/':' ';line[len]=0;cursor=len;shellDraw();}
-  else {h.output("\r\n");for(int i=1;i<Nodes;i++)if(matches(nodes[i]))fmt("%s%s ",nodes[i].name,nodes[i].dir?"/":"");h.output("\r\n");shellDraw();}
+  else {h.output("\r\n");for(int i=1;i<Nodes;i++)if(matches(i))fmt("%s%s ",candidate.text,nodes[i].dir?"/":"");h.output("\r\n");shellDraw();}
   return;
  }
  size_t common=0;const char* first=nullptr;unsigned count=0;
@@ -387,7 +461,8 @@ void Kernel::execute(char*s){
   if(!entry||!entry->canRedirect(argc)){error("command cannot be redirected");return;}
   captureOn=true;captured=0;work[0]=0;captureFull=false;
  }
- command(entry?entry->id:CommandId::Unknown,argc,argv);
+ if(entry&&!entry->accepts(argc))error("wrong number of arguments (see help)");
+ else command(entry?entry->id:CommandId::Unknown,argc,argv);
  captureOn=false;
  if(red&&!commandError){
   if(captureFull)error("redirect output exceeds file capacity");
@@ -395,19 +470,18 @@ void Kernel::execute(char*s){
  }
 }
 void Kernel::command(CommandId id,int ac,char**av){
- auto args=[&](int lo,int hi){if(ac<lo||ac>hi){error("wrong number of arguments (see help)");return false;}return true;};
  switch(id){
  case CommandId::Menu:
-  {if(args(1,1)){menuPage=1;showMenu();}}
+  {menuPage=1;showMenu();}
   break;
  case CommandId::Guide:
-  {if(args(1,1))guide();}
+  {guide();}
   break;
  case CommandId::Sh:
-  {if(args(2,2))startScript(av[1]);}
+  {startScript(av[1]);}
   break;
  case CommandId::Python:
-  {if(args(1,2))startRuntime(ac==2?av[1]:nullptr);}
+  {startRuntime(ac==2?av[1]:nullptr);}
   break;
  case CommandId::Sleep:
  case CommandId::Repeat:
@@ -419,7 +493,7 @@ void Kernel::command(CommandId id,int ac,char**av){
   {scriptControl(ac,av);}
   break;
  case CommandId::Help:
-  {if(!args(1,2))return;if(ac==1){out(
+  {if(ac==1){out(
  "はじめに: menu で日本語メニューを表示します。\r\n"
  "ファイル  ls /home | cat ファイル | micro ファイル\r\n"
  "移動      pwd | cd 場所 | mkdir 名前 | cp 元 先 | mv 元 先\r\n"
@@ -439,19 +513,19 @@ void Kernel::command(CommandId id,int ac,char**av){
  out(runtime?"python [FILE]: run FILE or start the REPL; /home/main.py runs at boot\r\n":"python: not included in this firmware\r\n");}
   break;
  case CommandId::Uname:
-  {if(!args(1,2))return;if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out(version());}
+  {if(ac==2&&!eq(av[1],"-a")){error("usage: uname [-a]");return;}out(version());}
   break;
  case CommandId::Uptime:
-  {if(args(1,1))fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
+  {fmt("%lu s\r\n",(unsigned long)(h.now()-started)/1000);}
   break;
  case CommandId::Pwd:
-  {if(!args(1,1))return;char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}
+  {char b[96];path(cwd,b,sizeof(b));fmt("%s\r\n",b);}
   break;
  case CommandId::Cd:
-  {if(!args(1,2))return;int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;}
+  {int i=resolve(ac==2?av[1]:"/home");if(i<0||!nodes[i].dir)error("directory not found");else cwd=i;}
   break;
  case CommandId::Ls:
-  {if(!args(1,2))return;int i=ac==2?resolve(av[1]):cwd;if(i<0){error("path not found");return;}if(!nodes[i].dir){fmt("%s\r\n",nodes[i].name);return;}if(i==child(0,"dev")){for(int p=0;p<=MaxPin;p++)if(pinOk(p))fmt("gpio%d\r\n",p);for(int p=0;analogOk(p);p++)fmt("adc%d\r\n",p);for(int p=0;p<=MaxPin;p++)if(pwmPin(p))fmt("pwm%d\r\n",p);return;}if(i==child(0,"proc")){out("version\r\nmeminfo\r\nuptime\r\n");return;}if(i==child(0,"bin")){
+  {int i=ac==2?resolve(av[1]):cwd;if(i<0){error("path not found");return;}if(!nodes[i].dir){fmt("%s\r\n",nodeName(i).text);return;}if(i==child(0,"dev")){for(int p=0;p<=MaxPin;p++)if(pinOk(p))fmt("gpio%d\r\n",p);for(int p=0;analogOk(p);p++)fmt("adc%d\r\n",p);for(int p=0;p<=MaxPin;p++)if(pwmPin(p))fmt("pwm%d\r\n",p);return;}if(i==child(0,"proc")){out("version\r\nmeminfo\r\nuptime\r\n");return;}if(i==child(0,"bin")){
    bool first=true;
    for(const auto& entry : shell::commands){
     if(!(entry.flags & shell::Complete))continue;
@@ -459,24 +533,24 @@ void Kernel::command(CommandId id,int ac,char**av){
     out(entry.name);
     first=false;
    }
-   out("\r\n");return;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i)fmt("%s%s\r\n",nodes[j].name,nodes[j].dir?"/":"");}
+   out("\r\n");return;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i)fmt("%s%s\r\n",nodeName(j).text,nodes[j].dir?"/":"");}
   break;
  case CommandId::Micro:
  case CommandId::Nano:
-  {if(args(2,2))editOpen(av[1],id==CommandId::Nano);}
+  {editOpen(av[1],id==CommandId::Nano);}
   break;
  case CommandId::Cat:
-  {if(args(2,2))readFile(av[1]);}
+  {readFile(av[1]);}
   break;
  case CommandId::Cp:
  case CommandId::Mv:
-  {if(args(3,3))transfer(av[1],av[2],id==CommandId::Mv);}
+  {transfer(av[1],av[2],id==CommandId::Mv);}
   break;
  case CommandId::History:
-  {if(!args(1,1))return;unsigned index=1;for(size_t p=0;p<historyUsed;p+=strlen(history+p)+1)fmt("%u %s\r\n",index++,history+p);}
+  {unsigned index=1;for(size_t p=0;p<historyUsed;p+=strlen(history+p)+1)fmt("%u %s\r\n",index++,history+p);}
   break;
  case CommandId::Wc:
-  {if(!args(2,2))return;int i=regularFile(av[1]);if(i<0)return;unsigned lines=0,words=0;bool inWord=false;for(size_t j=0;j<nodes[i].length;j++){unsigned char ch=fileByte(i,j);if(!ch){error("file read failed");return;}lines+=ch=='\n';bool space=isspace(ch);if(!space&&!inWord)words++;inWord=!space;}fmt("%u %u %u %s\r\n",lines,words,(unsigned)nodes[i].length,av[1]);}
+  {int i=regularFile(av[1]);if(i<0)return;unsigned lines=0,words=0;bool inWord=false;for(size_t j=0;j<nodes[i].length;j++){unsigned char ch=fileByte(i,j);if(!ch){error("file read failed");return;}lines+=ch=='\n';bool space=isspace(ch);if(!space&&!inWord)words++;inWord=!space;}fmt("%u %u %u %s\r\n",lines,words,(unsigned)nodes[i].length,av[1]);}
   break;
  case CommandId::Grep:
   {
@@ -512,49 +586,49 @@ void Kernel::command(CommandId id,int ac,char**av){
   break;
  case CommandId::Mkdir:
  case CommandId::Touch:
-  {if(!args(2,2))return;int p;char b[NameBytes];if(!parentOf(av[1],p,b)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only path");return;}int i=child(p,b);if(id==CommandId::Touch&&i>=0&&!nodes[i].dir)return;int created=create(p,b,id==CommandId::Mkdir);if(created<0)error("already exists or filesystem full");else if(!added(created)){nodes[created]=Node{};error("flash full, locked or write failed");}}
+  {int p;char b[NameBytes];if(!parentOf(av[1],p,b)||p==child(0,"dev")||p==child(0,"proc")||p==child(0,"bin")){error("invalid or read-only path");return;}int i=child(p,b);if(id==CommandId::Touch&&i>=0&&!nodes[i].dir)return;int created=create(p,b,id==CommandId::Mkdir);if(created<0)error("already exists or filesystem full");else if(!added(created)){nodes[created]=Node{};error("flash full, locked or write failed");}}
   break;
  case CommandId::Rm:
-  {if(!args(2,2))return;int i=resolve(av[1]);if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")){error("missing or protected path");return;}for(int p=cwd;;p=nodes[p].parent){if(p==i){error("current directory or ancestor");return;}if(!p)break;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i){error("directory not empty");return;}if(!erased(i))error("flash full, locked or write failed");}
+  {int i=resolve(av[1]);if(i<=0||i==child(0,"dev")||i==child(0,"proc")||i==child(0,"bin")){error("missing or protected path");return;}for(int p=cwd;;p=nodes[p].parent){if(p==i){error("current directory or ancestor");return;}if(!p)break;}for(int j=1;j<Nodes;j++)if(nodes[j].used&&nodes[j].parent==i){error("directory not empty");return;}if(!erased(i))error("flash full, locked or write failed");}
   break;
  case CommandId::Ps:
-  {if(!args(1,1))return;out("PID  STATE     JOB       TICKS\r\n1    RUNNING   shell     -\r\n");for(auto&t:tasks)if(t.used)fmt("%-4u WAITING   %-9s %lu\r\n",(unsigned)t.pid,t.kind==1?"blink":"counter",(unsigned long)t.count);}
+  {out("PID  STATE     JOB       TICKS\r\n1    RUNNING   shell     -\r\n");for(auto&t:tasks)if(t.used)fmt("%-4u WAITING   %-9s %lu\r\n",(unsigned)t.pid,t.kind==1?"blink":"counter",(unsigned long)t.count);}
   break;
  case CommandId::Spawn:
   {if(ac<2){error("usage: spawn blink PIN MS | spawn counter MS");return;}long p=0,ms=0;bool blink=eq(av[1],"blink");if(blink){if(ac!=4||!number(av[2],0,MaxPin,p)||!pinOk(p)||!number(av[3],10,86400000,ms)){error("usage: spawn blink PIN MS (10..86400000)");return;}for(auto&t:tasks)if(t.used&&t.kind==1&&t.pin==p){error("pin already used by blink job");return;}}else if(!eq(av[1],"counter")||ac!=3||!number(av[2],10,86400000,ms)){error("usage: spawn counter MS (10..86400000)");return;}for(auto&t:tasks)if(!t.used){bool unique;do{if(nextPid<2)nextPid=2;unique=true;for(auto&x:tasks)if(x.used&&x.pid==nextPid)unique=false;if(!unique)nextPid++;}while(!unique);t=Task{};t.used=1;t.pid=nextPid++;t.kind=blink?1:2;t.pin=p;t.interval=ms;t.due=h.now()+ms;if(blink){h.mode(p,1);h.digital(p,0);}fmt("[%u]\r\n",(unsigned)t.pid);return;}error("task table full");}
   break;
  case CommandId::Kill:
-  {long pid;if(!args(2,2))return;if(!number(av[1],2,255,pid)){error("invalid PID");return;}for(auto&t:tasks)if(t.used&&t.pid==pid){if(t.kind==1)h.digital(t.pin,0);t=Task{};return;}error("PID not found");}
+  {long pid;if(!number(av[1],2,255,pid)){error("invalid PID");return;}for(auto&t:tasks)if(t.used&&t.pid==pid){if(t.kind==1)h.digital(t.pin,0);t=Task{};return;}error("PID not found");}
   break;
  case CommandId::Free:
-  {if(!args(1,1))return;readFile("/proc/meminfo");out("Free RAM not measured; includes neither core nor stack usage.\r\n");}
+  {readFile("/proc/meminfo");out("Free RAM not measured; includes neither core nor stack usage.\r\n");}
   break;
  case CommandId::Df:
-  {if(!args(1,1))return;storageInfo();}
+  {storageInfo();}
   break;
  case CommandId::Gpio:
-  {if(!args(2,3))return;long p,v;if(!number(av[1],0,MaxPin,p)||!pinOk(p)){error(pinError);return;}if(ac==2){fmt("%d\r\n",h.digital(p));return;}if(eq(av[2],"in"))h.mode(p,0);else if(eq(av[2],"out"))h.mode(p,1);else if(eq(av[2],"pullup"))h.mode(p,2);else if(number(av[2],0,1,v)){h.mode(p,1);h.digital(p,v);}else error("GPIO expects 0|1|in|out|pullup");}
+  {long p,v;if(!number(av[1],0,MaxPin,p)||!pinOk(p)){error(pinError);return;}if(ac==2){fmt("%d\r\n",h.digital(p));return;}if(eq(av[2],"in"))h.mode(p,0);else if(eq(av[2],"out"))h.mode(p,1);else if(eq(av[2],"pullup"))h.mode(p,2);else if(number(av[2],0,1,v)){h.mode(p,1);h.digital(p,v);}else error("GPIO expects 0|1|in|out|pullup");}
   break;
  case CommandId::Adc:
-  {if(!args(2,2))return;long p;if(number(av[1],0,255,p)&&analogOk(p))fmt("%d\r\n",h.analog(p));else error(adcError);}
+  {long p;if(number(av[1],0,255,p)&&analogOk(p))fmt("%d\r\n",h.analog(p));else error(adcError);}
   break;
  case CommandId::Pwm:
-  {if(!args(3,3))return;long p,v;if(!number(av[1],0,MaxPin,p)||!pwmPin(p)||!number(av[2],0,255,v)){error(pwmError);return;}h.mode(p,1);h.pwm(p,v);}
+  {long p,v;if(!number(av[1],0,MaxPin,p)||!pwmPin(p)||!number(av[2],0,255,v)){error(pwmError);return;}h.mode(p,1);h.pwm(p,v);}
   break;
  case CommandId::Save:
-  {if(!args(1,1))return;if(save())out("Snapshot saved (already persistent)\r\n");else error("flash locked or write failed; previous snapshot kept");}
+  {if(save())out("Snapshot saved (already persistent)\r\n");else error("flash locked or write failed; previous snapshot kept");}
   break;
  case CommandId::Load:
-  {if(!args(1,1))return;if(load()){cwd=0;out("Snapshot restored\r\n");}else error("no valid snapshot");}
+  {if(load()){cwd=0;out("Snapshot restored\r\n");}else error("no valid snapshot");}
   break;
  case CommandId::Format:
   {if(ac!=2||!eq(av[1],"YES")){error("format YES erases all files");return;}formatAll();}
   break;
  case CommandId::Reboot:
-  {if(args(1,1)){out("Rebooting...\r\n");h.reboot();}}
+  {out("Rebooting...\r\n");h.reboot();}
   break;
  case CommandId::Clear:
-  {if(args(1,1))out("\x1b[2J\x1b[H");}
+  {out("\x1b[2J\x1b[H");}
   break;
  case CommandId::Unknown:
  {error("command not found");if(!script.active)out("help または menu で操作を確認できます。\r\n");}

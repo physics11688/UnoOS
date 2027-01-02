@@ -6,7 +6,7 @@
 #include "kernel.h"
 
 class BoardHAL : public uno::HAL {
-  uint8_t cache[64]{};
+  uint8_t cache[32]{};
   int cached=-1; bool fault=false;
 public:
   // Both firmwares measure with 14 bits: Python's read_u16() needs them, and
@@ -36,7 +36,7 @@ public:
   int storeSize() override { return fault?0:DataFlashBlockDevice::getInstance().size(); }
   uint8_t loadByte(int p) override { auto& d=DataFlashBlockDevice::getInstance();
     if(p<0 || p>=storeSize()) return 0;
-    int base=p&~63;
+    int base=p&~int(sizeof(cache)-1);
     if(cached!=base){if(d.read(cache,base,sizeof(cache))!=0){fault=true;cached=-1;return 0;}cached=base;}
     return cache[p-base]; }
   bool eraseBlock(int p) override { cached=-1; auto& d=DataFlashBlockDevice::getInstance(); return p>=0 && p%uno::BlockBytes==0 && p+uno::BlockBytes<=storeSize() && d.get_erase_size()==uno::BlockBytes && d.erase(p,uno::BlockBytes)==0; }
