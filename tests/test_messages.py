@@ -7,7 +7,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from build_integrated import assemble
-from pack_messages import CALL, encode, literal, message, pack
+from pack_messages import CALL, STATUS, encode, literal, message, pack
 from pack_errors import pack_errors
 
 python = Path(sys.argv[1]).resolve()
@@ -15,11 +15,17 @@ with tempfile.TemporaryDirectory() as temp:
     sketch = assemble(python, Path(temp)/"UnoOSPython")
     calls = [m for p in sorted(sketch.glob("*.cpp"))
              for m in CALL.finditer(p.read_text(encoding="utf8")) if not m[1].isascii()]
+    statuses = list(STATUS.finditer((sketch/'editor.cpp').read_text(encoding="utf8")))
+    assert statuses
+    calls.extend(statuses)
     texts = sorted({message(m) for m in calls})
     _, table = encode(texts)
     pack(sketch)
     checks = ['Serial.tx.clear(); uno::packedOutput(board,' + literal(table[message(m)]) +
               '); assert(Serial.tx == (' + m[1] + '));' for m in calls]
+    checks.extend('{char buf[256]; const char* s='+literal(table[message(m)])+
+                  '; uno::packedChunk(s,buf,sizeof(buf));assert(!*s && !strcmp(buf,'+m[1]+'));}'
+                  for m in statuses)
     assert checks
     positions = pack_errors(sketch)
     assert positions and 'KeyboardInterrupt' not in positions

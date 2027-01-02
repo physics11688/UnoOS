@@ -4,6 +4,7 @@ import collections
 import re
 
 CALL = re.compile(r'\bh\.output\(\s*((?:"(?:[^"\\]|\\.)*"\s*)+)\)')
+STATUS = re.compile(r'\bUNO_STATUS\(("[^"]*")\)')
 MARK = 0xe000
 
 
@@ -63,8 +64,11 @@ def literal(data):
 
 def pack(sketch):
     files = {p: p.read_text(encoding='utf8') for p in sorted(sketch.glob('*.cpp'))}
-    texts = sorted({message(m) for src in files.values() for m in CALL.finditer(src)
-                    if not m[1].isascii()})
+    statuses = {message(m) for m in STATUS.finditer(files[sketch/'editor.cpp'])}
+    if any(len(t.encode()) >= 256 for t in statuses):
+        raise ValueError("editor status exceeds decode buffer")
+    texts = sorted(statuses | {message(m) for src in files.values() for m in CALL.finditer(src)
+                               if not m[1].isascii()})
     words, encoded = encode(texts)
     if not words:
         return
@@ -76,10 +80,13 @@ def pack(sketch):
 
     for path, src in files.items():
         changed = CALL.sub(replace, src)
+        if path.name == 'editor.cpp':
+            changed = STATUS.sub(lambda m: literal(encoded[message(m)]), changed)
+            changed = '#define UNOOS_PACKED_STATUS 1\n' + changed
         if changed != src:
             path.write_text('#include "UnoMessages.h"\n' + changed, encoding='utf8')
     (sketch/'UnoMessages.h').write_text(
-        '#pragma once\nnamespace uno { struct HAL; void packedOutput(HAL&,const char*); }\n')
+        '#pragma once\nnamespace uno { struct HAL; void packedChunk(const char*&,char*,unsigned); void packedOutput(HAL&,const char*); }\n')
     offsets = [0]
     for word in words:
         offsets.append(offsets[-1]+len(word))
@@ -88,24 +95,28 @@ def pack(sketch):
 #include "UnoMessages.h"
 #include <string.h>
 namespace uno {
-void packedOutput(HAL& h,const char* p){
+void packedChunk(const char*& p,char* buf,unsigned capacity){
  static const char words[]=WORDS;
  static const uint16_t offsets[]={OFFSETS};
- char buf[64]; // One token is at most 12 four-byte characters.
  unsigned used=0;
  while(*p){
   const char* data=p;
   unsigned c=(unsigned char)*p,n;
   if(c>=128 && c<192){
    unsigned k=c-128;
-   data=words+offsets[k];n=offsets[k+1]-offsets[k];++p;
+   data=words+offsets[k];n=offsets[k+1]-offsets[k];
   }else{
-   n=utf8::length(c);if(!n)return;p+=n;
+   n=utf8::length(c);if(!n){++p;break;}
   }
-  if(used+n>=sizeof(buf)){buf[used]=0;h.output(buf);used=0;}
+  if(used+n>=capacity)break;
+  p+=(data==p?n:1);
   memcpy(buf+used,data,n);used+=n;
  }
- if(used){buf[used]=0;h.output(buf);}
+ buf[used]=0;
+}
+void packedOutput(HAL& h,const char* p){
+ char buf[64]; // One token is at most 12 four-byte characters.
+ while(*p){packedChunk(p,buf,sizeof(buf));h.output(buf);}
 }
 }
 """
