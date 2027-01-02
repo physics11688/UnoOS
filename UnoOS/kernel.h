@@ -127,7 +127,7 @@ class Kernel : private RuntimeHost {
   uint8_t cwd=0, nextPid=2;
   char line[LineBytes]{}, history[HistoryBytes]{}; uint16_t len=0, cursor=0, historyUsed=0, historyAt=HistoryBytes;
   uint8_t shellEsc=0, shellSeqLen=0, shellCols=66; char shellSeq[12]{};
-  bool overflow=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
+  bool overflow=false, invalidInput=false, sawCR=false, batching=false, drawPending=false; utf8::Input shellUtf;
   void shellDraw(); void remember(); void recall(bool); void complete();
   uint8_t menuPage=0, browserDir=0; bool simpleUI=true;
   void showMenu(); void menuChoice(unsigned); void menuName(const char*); void guide();

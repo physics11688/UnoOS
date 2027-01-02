@@ -246,7 +246,7 @@ bool Kernel::commitBytes(int changed,const char* data,size_t added,bool append){
 }
 bool Kernel::save(){return !writeLocked&&(bank>=0||commit());}
 #endif
-void Kernel::boot(){if(ed.active&&!ed.simple)h.output("\x1b[?2004l\x1b[?25h");if(runtimeActive)finishRuntime(RuntimeStop::Reset,false);started=h.now();autorunPending=false;bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=sawCR=batching=drawPending=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;
+void Kernel::boot(){if(ed.active&&!ed.simple)h.output("\x1b[?2004l\x1b[?25h");if(runtimeActive)finishRuntime(RuntimeStop::Reset,false);started=h.now();autorunPending=false;bank=-1;generation=0;writeLocked=false;initFS();memset(tasks,0,sizeof(tasks));nextPid=2;len=cursor=historyUsed=0;line[0]=0;historyAt=HistoryBytes;shellEsc=shellSeqLen=0;overflow=invalidInput=sawCR=batching=drawPending=false;captureOn=false;shellUtf.reset();script=Script{};menuPage=1;
 #if !UNOOS_FILES
  upload=Upload{};damaged=false;
 #endif
@@ -329,10 +329,15 @@ void Kernel::input(char c){
   script.stopKey=c=='0'&&script.stopKey==0?1:2;return;
  }
  if(ed.active){if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=false;if(ed.simple){editLineInput(c);if(c=='\r'&&!ed.active)sawCR=true;}else editInput(c);return;}
- unsigned char u=c;if(u<32||u==127)shellUtf.reset();
+ unsigned char u=c;
+ // A dropped byte can turn a malformed command into a valid write.
+ // Reject the entire line if a continuation is missing, including at Enter.
+ if(shellUtf.have&&(u&0xc0)!=0x80)invalidInput=true;
+ if(u<32||u==127)shellUtf.reset();
  if(c=='\n'&&sawCR){sawCR=false;return;}sawCR=c=='\r';
- if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(overflow)error("line too long");else {line[len]=0;if(menuPage==4)menuName(line);else {if(!menuSelect(line)){remember();execute(line);}}}len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(!ed.active&&!script.active&&!runtimeActive)prompt();return;}
- if(c==3||c==21){shellEsc=0;len=cursor=0;line[0]=0;overflow=false;historyAt=HistoryBytes;if(c==3){h.output("^C\r\n");if(menuPage==4){menuPage=3;showMenu();}prompt();}else shellDraw();return;}
+ if(c=='\n'||c=='\r'){shellEsc=0;h.output("\r\n");if(invalidInput)error("invalid UTF-8 command");else if(overflow)error("line too long");else {line[len]=0;if(menuPage==4)menuName(line);else {if(!menuSelect(line)){remember();execute(line);}}}len=cursor=0;line[0]=0;overflow=invalidInput=false;historyAt=HistoryBytes;if(!ed.active&&!script.active&&!runtimeActive)prompt();return;}
+ if(c==3||c==21){shellEsc=0;len=cursor=0;line[0]=0;overflow=invalidInput=false;historyAt=HistoryBytes;if(c==3){h.output("^C\r\n");if(menuPage==4){menuPage=3;showMenu();}prompt();}else shellDraw();return;}
+ if(invalidInput)return;
  if(c==27){shellEsc=1;shellSeqLen=0;return;}
  auto erase=[&](size_t a,size_t b){if(a==b)return;memmove(line+a,line+b,len-b+1);len-=b-a;cursor=utf8::ceilBoundary(line,len,a);shellDraw();};
  if(shellEsc==1){shellEsc=(c=='['||c=='O')?2:0;return;}
@@ -357,7 +362,7 @@ void Kernel::input(char c){
  if(c==4){erase(cursor,utf8::next(line,len,cursor));return;}
  if(c==8||c==127){if(cursor)erase(utf8::prev(line,len,cursor),cursor);return;}
  if(u<32)return;
- int r=shellUtf.feed(c);if(r!=1)return;size_t n=strlen(shellUtf.buf);if(len+n>=sizeof(line)){overflow=true;h.output("\a");return;}
+ int r=shellUtf.feed(c);if(r<0)invalidInput=true;if(r!=1)return;size_t n=strlen(shellUtf.buf);if(len+n>=sizeof(line)){overflow=true;h.output("\a");return;}
  bool atEnd=cursor==len;memmove(line+cursor+n,line+cursor,len-cursor+1);memcpy(line+cursor,shellUtf.buf,n);len+=n;cursor=utf8::ceilBoundary(line,len,cursor+n);
  if(atEnd&&utf8::cells(line,0,len)<=shellCols-2u)h.output(shellUtf.buf);else shellDraw();
 }

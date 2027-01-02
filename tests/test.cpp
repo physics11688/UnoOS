@@ -87,6 +87,17 @@ static void shellTests(){
  board.text.clear();shell.run("gpio 13 > /tmp/check");
  assert(board.text.empty());
  shell.run("cat /tmp/check");assert(board.text=="0\r\n");
+ // A broken UTF-8 sequence must not silently change the command being run.
+ auto send=[&](const char* s){while(*s)shell.input(*s++);};
+ for(const char* malformed:{"gpio 13 1\xe3\r\n","gpio 13 \xff" "1\n","gpio 13 \xc2" "1\n","gpio 13 1\xed\xa0\x80\n"}){
+  board.text.clear();send(malformed);
+  assert(board.text.find("invalid UTF-8 command")!=std::string::npos);
+  assert(!board.writes[13]);
+ }
+ send("gpio 13 1\xff\x15gpio 13 1\n");
+ assert(board.writes[13]==1 && board.pins[13]==1);
+ send("gpio 13 0\xe3\x03gpio 13 0\n");
+ assert(board.writes[13]==2 && board.pins[13]==0);
  std::cout<<"PASS: shell registry, parser boundaries, /bin and GPIO redirect policy\n";
 }
 int main(){shellTests();Fake h;uno::Kernel k(h);k.boot();
